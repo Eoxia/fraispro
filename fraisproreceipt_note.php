@@ -115,18 +115,9 @@ if ($id > 0 || !empty($ref)) {
 }
 
 
-// There is several ways to check permission.
-// Set $enablepermissioncheck to 1 to enable a minimum low level of checks
-$enablepermissioncheck = getDolGlobalInt('MYMODULE_ENABLE_PERMISSION_CHECK');
-if ($enablepermissioncheck) {
-	$permissiontoread = $user->hasRight('fraispro', 'fraisproreceipt', 'read');
-	$permissiontoadd = $user->hasRight('fraispro', 'fraisproreceipt', 'write');
-	$permissionnote = $user->hasRight('fraispro', 'fraisproreceipt', 'write'); // Used by the include of actions_setnotes.inc.php
-} else {
-	$permissiontoread = 1;
-	$permissiontoadd = 1;
-	$permissionnote = 1;
-}
+$permissiontoread = !empty($object->id) && $object->isReachable($user);
+$permissiontoadd = !empty($object->id) && $object->isReachable($user, 'write');
+$permissionnote = $permissiontoadd; // Used by the include of actions_setnotes.inc.php
 
 // Security check (enable the most restrictive one)
 //if ($user->socid > 0) accessforbidden();

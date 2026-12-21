@@ -1,27 +1,16 @@
 <?php
 
-require_once DOL_DOCUMENT_ROOT . '/core/lib/files.lib.php';
-require_once __DIR__ . '/../../class/fraispro_receipt.class.php';
+/**
+ * Form of a receipt, included by traitement.php
+ *
+ * @var Conf $conf
+ * @var DoliDB $db
+ * @var Translate $langs
+ * @var FraisproReceipt $receipt	Receipt the user may change, loaded and checked by traitement.php
+ */
 
-$receipt = new FraisproReceipt($db);
-$res = $receipt->fetch($id);
-if ($res <= 0) {
-    print 'Reçu introuvable';
-    exit;
-}
-
-$dir = $conf->fraispro->dir_output . '/' . dol_sanitizeFileName($receipt->ref);
-$urls = [];
-$thumbUrl = '';
-if (dol_is_dir($dir)) {
-    $files = dol_dir_list($dir, 'files', 0, '\.(png|jpg|jpeg|gif|webp)$', '', 'date', SORT_DESC);
-    if (!empty($files)) {
-        foreach ($files as $file) {
-            $urls[] = DOL_URL_ROOT . '/document.php?modulepart=fraispro&entity=1&file=' . urlencode(dol_sanitizeFileName($receipt->ref) . '/' . $file['name']);
-        }
-        $thumbUrl = $urls[0];
-    }
-}
+$urls = fraisproGetReceiptPhotoUrls(dol_sanitizeFileName($receipt->ref));
+$thumbUrl = $urls[0] ?? '';
 $urlsJson = json_encode($urls);
 
 print '<div class="pwa-container" style="padding: 10px; max-width: 1400px; margin: 0 auto;">';
@@ -56,7 +45,7 @@ $form = new Form($db);
 
 // Form Header
 print '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">';
-print '  <div><label>Référence</label><input type="text" id="field-receipt-ref" name="ref" value="' . $receipt->ref . '" class="flat" style="width:100%"></div>';
+print '  <div><label>Référence</label><input type="text" id="field-receipt-ref" value="' . dol_escape_htmltag($receipt->ref) . '" class="flat opacitymedium" style="width:100%" readonly></div>';
 print '  <div><label>Date</label><input type="date" id="field-receipt-date" name="date_receipt" value="' . $receipt->date_receipt . '" class="flat" style="width:100%"></div>';
 print '</div>';
 

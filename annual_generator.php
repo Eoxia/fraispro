@@ -14,22 +14,36 @@ if (!($inc = @include '../main.inc.php')) {
 	}
 }
 
+/**
+ * @var Conf $conf
+ * @var DoliDB $db
+ * @var Translate $langs
+ * @var User $user
+ */
+
 $langs->loadLangs(array("main", "fraispro@fraispro", "trips", "users"));
 
 // Check access
-if (empty($user->rights->expensereport->creer)) {
+if (!isModEnabled('fraispro') || !isModEnabled('expensereport') || !$user->hasRight('expensereport', 'creer')) {
 	accessforbidden();
 }
 
 $action = GETPOST('action', 'aZ09');
-$target_user_id = GETPOST('target_user_id', 'int');
+$target_user_id = GETPOSTINT('target_user_id');
 if (empty($target_user_id)) {
 	$target_user_id = $user->id; // Default to current user for the main button
 }
 
+// Same rule as the card of an expense report: for oneself and the users below, or for everybody with the advanced right
+$employeeIds = $user->getAllChildIds(1);
+$canWriteForAll = getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('expensereport', 'writeall_advance');
+if (!$canWriteForAll && !in_array($target_user_id, $employeeIds)) {
+	accessforbidden();
+}
+
 $year = dol_print_date(dol_now(), '%Y');
 
-if ($action == 'generate' && !empty($target_user_id)) {
+if ($action == 'generate' && $_SERVER['REQUEST_METHOD'] == 'POST') {
 	require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
 
 	// Check where to start
@@ -115,20 +129,21 @@ $sql.= " FROM " . $db->prefix() . "user as u";
 $sql.= " LEFT JOIN " . $db->prefix() . "expensereport as e ON e.fk_user_author = u.rowid ";
 $sql.= " AND e.date_fin >= '".$db->idate(dol_mktime(0,0,0,1,1,$year))."' AND e.date_fin <= '".$db->idate(dol_mktime(23,59,59,12,31,$year))."'";
 $sql.= " WHERE u.statut = 1 AND u.employee = 1"; // Active employees
+$sql.= " AND u.entity IN (".getEntity('user').")";
+if (!$canWriteForAll) {
+	$sql.= " AND u.rowid IN (".$db->sanitize(implode(',', $employeeIds)).")";
+}
 $sql.= " GROUP BY u.rowid, u.firstname, u.lastname, u.login, u.statut, u.photo";
 $sql.= " ORDER BY u.lastname, u.firstname";
 
 $resql = $db->query($sql);
 if ($resql) {
 	$num = $db->num_rows($resql);
-	$i = 0;
 	require_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php';
 	$userstatic = new User($db);
 	
 	if ($num > 0) {
-		while ($i < $num) {
-			$obj = $db->fetch_object($resql);
-			
+		while ($obj = $db->fetch_object($resql)) {
 			$userstatic->id = $obj->rowid;
 			$userstatic->lastname = $obj->lastname;
 			$userstatic->firstname = $obj->firstname;
@@ -150,14 +165,17 @@ if ($resql) {
 			print '<td class="center">'.$missing.'</td>';
 			print '<td class="right">';
 			if ($missing > 0) {
-				print '<a href="'.$_SERVER["PHP_SELF"].'?action=generate&target_user_id='.$obj->rowid.'&token='.newToken().'" class="button">'.$langs->trans("FraisproGenerateAction").'</a>';
+				print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
+				print '<input type="hidden" name="token" value="'.newToken().'">';
+				print '<input type="hidden" name="action" value="generate">';
+				print '<input type="hidden" name="target_user_id" value="'.((int) $obj->rowid).'">';
+				print '<button type="submit" class="button">'.$langs->trans("FraisproGenerateAction").'</button>';
+				print '</form>';
 			} else {
 				print '<span class="opacitymedium">Terminé</span>';
 			}
 			print '</td>';
 			print '</tr>';
-			
-			$i++;
 		}
 	} else {
 		print '<tr><td colspan="4"><span class="opacitymedium">Aucun salarié actif trouvé.</span></td></tr>';

@@ -209,18 +209,9 @@ $sql .= $hookmanager->resPrint;
 $object->fields = dol_sort_array($object->fields, 'position');
 $arrayfields = dol_sort_array($arrayfields, 'position');
 
-// There is several ways to check permission.
-// Set $enablepermissioncheck to 1 to enable a minimum low level of checks
-$enablepermissioncheck = getDolGlobalInt('MYMODULE_ENABLE_PERMISSION_CHECK');
-if ($enablepermissioncheck) {
-	$permissiontoread = $user->hasRight('fraispro', 'fraisproreceipt', 'read');
-	$permissiontoadd = $user->hasRight('fraispro', 'fraisproreceipt', 'write');
-	$permissiontodelete = $user->hasRight('fraispro', 'fraisproreceipt', 'delete');
-} else {
-	$permissiontoread = 1;
-	$permissiontoadd = 1;
-	$permissiontodelete = 1;
-}
+$permissiontoread = $user->hasRight('fraispro', 'receipt', 'read');
+$permissiontoadd = $user->hasRight('fraispro', 'receipt', 'write');
+$permissiontodelete = $user->hasRight('fraispro', 'receipt', 'delete');
 
 // Security check (enable the most restrictive one)
 if ($user->socid > 0) {
@@ -235,6 +226,14 @@ if (!isModEnabled("fraispro")) {
 }
 if (!$permissiontoread) {
 	accessforbidden();
+}
+
+// The ids of a mass action come from the browser: keep the receipts of the list only
+foreach ($toselect as $key => $selectedId) {
+	$selectedReceipt = new FraisproReceipt($db);
+	if ($selectedReceipt->fetch((int) $selectedId) <= 0 || !$selectedReceipt->isReachable($user)) {
+		unset($toselect[$key]);
+	}
 }
 
 
@@ -392,6 +391,7 @@ foreach ($search as $key => $val) {
 if ($search_all) {
 	$sql .= natural_search(array_keys($fieldstosearchall), $search_all);
 }
+$sql .= fraisproGetAuthorSqlFilter($user, 't.fk_user_creat', 'receipt');
 /*
 // If the internal user must only see his customers, force searching by him
 $search_sale = 0;

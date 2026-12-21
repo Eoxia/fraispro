@@ -53,11 +53,19 @@ if (!$res) {
 	die("Include of main fails");
 }
 
+/**
+ * @var Conf $conf
+ * @var DoliDB $db
+ * @var Translate $langs
+ * @var User $user
+ */
+
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
 require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 require_once __DIR__.'/class/fraispro_link.class.php';
+dol_include_once('/fraispro/lib/fraispro.lib.php');
 if (isModEnabled('project')) {
 	require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
 }
@@ -116,6 +124,12 @@ if (GETPOST('button_removefilter', 'alpha') || GETPOST('button_removefilter_x', 
 if (!isModEnabled("fraispro")) {
 	accessforbidden('Module Fraispro not enabled');
 }
+if (!$user->hasRight('expensereport', 'lire')) {
+	accessforbidden();
+}
+
+// Billing an expense changes a customer invoice
+$permissiontobill = isModEnabled('invoice') && $user->hasRight('facture', 'creer');
 
 
 /*
@@ -125,7 +139,7 @@ if (!isModEnabled("fraispro")) {
 $error = 0;
 
 // Mass action: add selected expense lines to an invoice
-if ($action == 'addtoinvoice' && !empty($toselect) && $selected_invoice_id > 0) {
+if ($action == 'addtoinvoice' && !empty($toselect) && fraisproIsInvoiceReachable($user, $selected_invoice_id, 'creer')) {
 	$billing_product_id = GETPOSTINT('billing_product_id');
 	if ($billing_product_id <= 0) {
 		setEventMessages($langs->trans("FraisproConfigureDefaultProductToBill"), null, 'errors');
@@ -149,6 +163,10 @@ if ($action == 'addtoinvoice' && !empty($toselect) && $selected_invoice_id > 0) 
 			$nb_added = 0;
 
 			foreach ($toselect as $expdet_id) {
+				if (!fraisproIsExpenseLineReachable($user, (int) $expdet_id)) {
+					continue;
+				}
+
 				// Fetch the expense line details
 				$sqldet = "SELECT d.rowid, d.comments, d.qty, d.subprice, d.total_ht, d.total_ttc, d.total_tva, d.tva_tx, d.fk_facture, fd.rowid as facturedet_id";
 				$sqldet .= " FROM ".$db->prefix()."expensereport_det as d";
@@ -236,7 +254,7 @@ if ($action == 'addtoinvoice' && !empty($toselect) && $selected_invoice_id > 0) 
 }
 
 // Unlink a single expense line
-if ($action == 'unlinkline') {
+if ($action == 'unlinkline' && $permissiontobill && fraisproIsExpenseLineReachable($user, GETPOSTINT('expdet_id'))) {
 	$expdet_id = GETPOSTINT('expdet_id');
 	if ($expdet_id > 0) {
 		// Fetch the invoice status first
@@ -268,10 +286,12 @@ if ($action == 'unlinkline') {
 }
 
 // Link a single expense line to an invoice line
-if ($action == 'linkline') {
+if ($action == 'linkline' && $permissiontobill) {
 	$expdet_id = GETPOSTINT('expdet_id');
 	$facturedet_id = GETPOSTINT('facturedet_id');
-	if ($expdet_id > 0 && $facturedet_id > 0) {
+	$facturedet = new FactureLigne($db);
+	if ($expdet_id > 0 && $facturedet_id > 0 && $facturedet->fetch($facturedet_id) > 0
+		&& fraisproIsInvoiceReachable($user, (int) $facturedet->fk_facture, 'creer') && fraisproIsExpenseLineReachable($user, $expdet_id)) {
 		$result = FraisproLink::linkToInvoiceLine($db, $expdet_id, $facturedet_id);
 		if ($result > 0) {
 			setEventMessages($langs->trans("LinkCreated"), null, 'mesgs');
@@ -304,6 +324,7 @@ $sql .= " LEFT JOIN ".$db->prefix()."projet as p ON p.rowid = d.fk_projet";
 $sql .= " LEFT JOIN ".$db->prefix()."facturedet as fd ON fd.rowid = d.fk_facture AND d.fk_facture > 0";
 $sql .= " LEFT JOIN ".$db->prefix()."facture as f ON f.rowid = fd.fk_facture";
 $sql .= " WHERE er.entity IN (".getEntity('expensereport').")";
+$sql .= fraisproGetAuthorSqlFilter($user, 'er.fk_user_author', 'expensereport');
 
 if ($search_ref) {
 	$sql .= natural_search('er.ref', $search_ref);
@@ -337,6 +358,7 @@ if (!getDolGlobalInt('MAIN_DISABLE_FULL_SCANLIST')) {
 	$sqlforcount .= " LEFT JOIN ".$db->prefix()."c_type_fees as tf ON tf.id = d.fk_c_type_fees";
 	$sqlforcount .= " LEFT JOIN ".$db->prefix()."projet as p ON p.rowid = d.fk_projet";
 	$sqlforcount .= " WHERE er.entity IN (".getEntity('expensereport').")";
+	$sqlforcount .= fraisproGetAuthorSqlFilter($user, 'er.fk_user_author', 'expensereport');
 
 	if ($search_ref) {
 		$sqlforcount .= natural_search('er.ref', $search_ref);
@@ -365,7 +387,7 @@ if (!getDolGlobalInt('MAIN_DISABLE_FULL_SCANLIST')) {
 	$resql = $db->query($sqlforcount);
 	if ($resql) {
 		$objforcount = $db->fetch_object($resql);
-		$nbtotalofrecords = $objforcount->nbtotalofrecords;
+		$nbtotalofrecords = $objforcount ? $objforcount->nbtotalofrecords : 0;
 		$db->free($resql);
 	} else {
 		dol_print_error($db);
@@ -396,8 +418,9 @@ $sqlinv .= " FROM ".$db->prefix()."facture as f";
 $sqlinv .= " LEFT JOIN ".$db->prefix()."societe as s ON s.rowid = f.fk_soc";
 $sqlinv .= " WHERE f.fk_statut = ".Facture::STATUS_DRAFT;
 $sqlinv .= " AND f.entity IN (".getEntity('facture').")";
+$sqlinv .= fraisproGetInvoiceSqlFilter($user);
 $sqlinv .= " ORDER BY f.ref DESC";
-$resinv = $db->query($sqlinv);
+$resinv = $permissiontobill ? $db->query($sqlinv) : false;
 $invoiceOptions = array();
 if ($resinv) {
 	while ($objinv = $db->fetch_object($resinv)) {
@@ -416,7 +439,7 @@ $form = new Form($db);
 llxHeader('', $title, '', '', 0, 0, array('/fraispro/js/modules/link.js'), array(), '', 'mod-fraispro page-list-lines bodyforlist');
 
 // Unlink confirmation
-if ($action == 'ask_unlinkline') {
+if ($action == 'ask_unlinkline' && $permissiontobill) {
 	$expdet_id = GETPOSTINT('expdet_id');
 	$formquestion = array();
 	print $form->formconfirm($_SERVER["PHP_SELF"].'?expdet_id='.$expdet_id, $langs->trans('Unlink'), $langs->trans('ConfirmUnlink'), 'unlinkline', $formquestion, '', 1, 260);
@@ -460,67 +483,69 @@ print '<input type="hidden" name="contextpage" value="'.$contextpage.'">';
 print_barre_liste($title, $page, $_SERVER["PHP_SELF"], $param, $sortfield, $sortorder, '', $num, $nbtotalofrecords, 'trip', 0, '', '', $limit, 0, 0, 1);
 
 // Invoice selector bar
-$billing_product_id = GETPOSTINT('billing_product_id');
-if ($billing_product_id <= 0) {
-	$billing_product_id = getDolGlobalInt('FRAISPRO_DEFAULT_PRODUCT');
+if ($permissiontobill) {
+	$billing_product_id = GETPOSTINT('billing_product_id');
+	if ($billing_product_id <= 0) {
+		$billing_product_id = getDolGlobalInt('FRAISPRO_DEFAULT_PRODUCT');
+	}
+
+	print '<div class="liste_titre liste_titre_bydiv centpercent">';
+	print '<div class="divsearchfield">';
+
+	// Invoice selector
+	print '<strong>'.$langs->trans("TargetInvoice").'</strong> ';
+	print '<select name="selected_invoice_id" class="flat minwidth200">';
+	print '<option value="0">'.$langs->trans("SelectDraftInvoice").'</option>';
+	foreach ($invoiceOptions as $invId => $invLabel) {
+		$selected = ($selected_invoice_id == $invId) ? ' selected' : '';
+		print '<option value="'.$invId.'"'.$selected.'>'.dol_escape_htmltag($invLabel).'</option>';
+	}
+	print '</select>';
+
+	// Product / Service selector
+	print ' &nbsp; <strong>'.$langs->trans("ProductOrService").'</strong> ';
+	$form->select_produits($billing_product_id, 'billing_product_id', '', 0, 0, 1, 2, '', 1, array(), 0, '1', 0, 'minwidth200 flat inline-block valignmiddle');
+
+	// Markup type
+	print ' &nbsp; <strong>'.$langs->trans("Markup").'</strong> ';
+	print '<select name="markup_type" class="flat maxwidth100">';
+	print '<option value=""'.($markup_type == '' ? ' selected' : '').'>'.$langs->trans("None").'</option>';
+	print '<option value="fixed"'.($markup_type == 'fixed' ? ' selected' : '').'>'.$langs->trans("FixedAmount").'</option>';
+	print '<option value="percent"'.($markup_type == 'percent' ? ' selected' : '').'>'.$langs->trans("Percentage").' %</option>';
+	print '</select>';
+
+	// Markup value
+	print ' <input type="text" name="markup_value" class="flat maxwidth50" value="'.dol_escape_htmltag($markup_value).'" placeholder="0">';
+
+	// Add button
+	$setup_url = dol_buildpath('/fraispro/admin/setup.php', 1);
+	$tooltip_text = $langs->transnoentitiesnoconv("FraisproConfigureDefaultProductToBill", "", "");
+	$warning_html = $langs->trans("FraisproConfigureDefaultProductToBill", '<a href="' . $setup_url . '" style="color: #ea4335; text-decoration: underline;">', '</a>');
+
+	$is_product_invalid = ($billing_product_id <= 0);
+	$is_invoice_invalid = ($selected_invoice_id <= 0);
+	$is_btn_disabled = ($is_product_invalid || $is_invoice_invalid);
+
+	$btn_class = $is_btn_disabled ? 'button small butActionRefused' : 'button small';
+	$btn_disabled_attr = $is_btn_disabled ? ' disabled' : '';
+	$product_warning_style = $is_product_invalid ? 'color: #ea4335; font-weight: bold;' : 'color: #ea4335; font-weight: bold; display: none;';
+	$invoice_warning_style = $is_invoice_invalid ? 'color: #ea4335; font-weight: bold;' : 'color: #ea4335; font-weight: bold; display: none;';
+
+	$invoice_warning_text = $langs->trans("FraisproSelectTargetInvoiceWarning");
+	if ($invoice_warning_text == "FraisproSelectTargetInvoiceWarning") {
+		$invoice_warning_text = "Sélectionnez une facture cible";
+	}
+
+	print ' <button type="submit" id="fraispro-add-to-invoice-btn" name="action" value="addtoinvoice" class="'.$btn_class.'"'.$btn_disabled_attr.'>';
+	print img_picto('', 'add', 'class="pictofixedwidth"');
+	print $langs->trans("AddToInvoice");
+	print '</button>';
+	print ' &nbsp; <span class="error fraispro-default-product-warning" style="'.$product_warning_style.'">'.$warning_html.'</span>';
+	print ' <span class="error fraispro-target-invoice-warning" style="'.$invoice_warning_style.'">'.$invoice_warning_text.'</span>';
+
+	print '</div>';
+	print '</div>';
 }
-
-print '<div class="liste_titre liste_titre_bydiv centpercent">';
-print '<div class="divsearchfield">';
-
-// Invoice selector
-print '<strong>'.$langs->trans("TargetInvoice").'</strong> ';
-print '<select name="selected_invoice_id" class="flat minwidth200">';
-print '<option value="0">'.$langs->trans("SelectDraftInvoice").'</option>';
-foreach ($invoiceOptions as $invId => $invLabel) {
-	$selected = ($selected_invoice_id == $invId) ? ' selected' : '';
-	print '<option value="'.$invId.'"'.$selected.'>'.dol_escape_htmltag($invLabel).'</option>';
-}
-print '</select>';
-
-// Product / Service selector
-print ' &nbsp; <strong>'.$langs->trans("ProductOrService").'</strong> ';
-$form->select_produits($billing_product_id, 'billing_product_id', '', 0, 0, 1, 2, '', 1, array(), 0, '1', 0, 'minwidth200 flat inline-block valignmiddle');
-
-// Markup type
-print ' &nbsp; <strong>'.$langs->trans("Markup").'</strong> ';
-print '<select name="markup_type" class="flat maxwidth100">';
-print '<option value=""'.($markup_type == '' ? ' selected' : '').'>'.$langs->trans("None").'</option>';
-print '<option value="fixed"'.($markup_type == 'fixed' ? ' selected' : '').'>'.$langs->trans("FixedAmount").'</option>';
-print '<option value="percent"'.($markup_type == 'percent' ? ' selected' : '').'>'.$langs->trans("Percentage").' %</option>';
-print '</select>';
-
-// Markup value
-print ' <input type="text" name="markup_value" class="flat maxwidth50" value="'.dol_escape_htmltag($markup_value).'" placeholder="0">';
-
-// Add button
-$setup_url = dol_buildpath('/fraispro/admin/setup.php', 1);
-$tooltip_text = $langs->transnoentitiesnoconv("FraisproConfigureDefaultProductToBill", "", "");
-$warning_html = $langs->trans("FraisproConfigureDefaultProductToBill", '<a href="' . $setup_url . '" style="color: #ea4335; text-decoration: underline;">', '</a>');
-
-$is_product_invalid = ($billing_product_id <= 0);
-$is_invoice_invalid = ($selected_invoice_id <= 0);
-$is_btn_disabled = ($is_product_invalid || $is_invoice_invalid);
-
-$btn_class = $is_btn_disabled ? 'button small butActionRefused' : 'button small';
-$btn_disabled_attr = $is_btn_disabled ? ' disabled' : '';
-$product_warning_style = $is_product_invalid ? 'color: #ea4335; font-weight: bold;' : 'color: #ea4335; font-weight: bold; display: none;';
-$invoice_warning_style = $is_invoice_invalid ? 'color: #ea4335; font-weight: bold;' : 'color: #ea4335; font-weight: bold; display: none;';
-
-$invoice_warning_text = $langs->trans("FraisproSelectTargetInvoiceWarning");
-if ($invoice_warning_text == "FraisproSelectTargetInvoiceWarning") {
-	$invoice_warning_text = "Sélectionnez une facture cible";
-}
-
-print ' <button type="submit" id="fraispro-add-to-invoice-btn" name="action" value="addtoinvoice" class="'.$btn_class.'"'.$btn_disabled_attr.'>';
-print img_picto('', 'add', 'class="pictofixedwidth"');
-print $langs->trans("AddToInvoice");
-print '</button>';
-print ' &nbsp; <span class="error fraispro-default-product-warning" style="'.$product_warning_style.'">'.$warning_html.'</span>';
-print ' <span class="error fraispro-target-invoice-warning" style="'.$invoice_warning_style.'">'.$invoice_warning_text.'</span>';
-
-print '</div>';
-print '</div>';
 
 print '<div class="div-table-responsive">';
 print '<table class="tagtable nobottomiftotal noborder liste">'."\n";
@@ -581,7 +606,7 @@ print '</tr>'."\n";
 print '<tr class="liste_titre">';
 // Checkbox column
 if ($conf->main_checkbox_left_column) {
-	print getTitleFieldOfList($form->showCheckAddButtons('checkforselect', 1), 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
+	print getTitleFieldOfList($permissiontobill ? $form->showCheckAddButtons('checkforselect', 1) : '', 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 }
 print getTitleFieldOfList($langs->trans("Ref"), 0, $_SERVER['PHP_SELF'], 'er.ref', '', $param, '', $sortfield, $sortorder)."\n";
 print getTitleFieldOfList($langs->trans("User"), 0, $_SERVER['PHP_SELF'], 'u.lastname', '', $param, '', $sortfield, $sortorder)."\n";
@@ -598,7 +623,7 @@ print getTitleFieldOfList($langs->trans("AmountTTC"), 0, $_SERVER['PHP_SELF'], '
 print getTitleFieldOfList($langs->trans("LinkedInvoice"), 0, $_SERVER['PHP_SELF'], 'f.ref', '', $param, 'class="center"', $sortfield, $sortorder)."\n";
 // Checkbox column (right side)
 if (!$conf->main_checkbox_left_column) {
-	print getTitleFieldOfList($form->showCheckAddButtons('checkforselect', 1), 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
+	print getTitleFieldOfList($permissiontobill ? $form->showCheckAddButtons('checkforselect', 1) : '', 0, $_SERVER["PHP_SELF"], '', '', '', '', $sortfield, $sortorder, 'center maxwidthsearch ')."\n";
 }
 print '</tr>'."\n";
 
@@ -627,7 +652,7 @@ while ($i < $imaxinloop) {
 	// Checkbox (left)
 	if ($conf->main_checkbox_left_column) {
 		print '<td class="nowrap center">';
-		if (!$is_linked) {
+		if (!$is_linked && $permissiontobill) {
 			// Only allow selection of unlinked lines
 			print '<input id="cb'.$obj->rowid.'" class="flat checkforselect" type="checkbox" name="toselect[]" value="'.$obj->rowid.'"'.($selected ? ' checked="checked"' : '').'>';
 		} else {
@@ -711,27 +736,29 @@ while ($i < $imaxinloop) {
 		$facturestatic->ref = $obj->facture_ref;
 		print $facturestatic->getNomUrl(1);
 		print ' <span class="amount">(' . price($obj->facturedet_ttc) . ' TTC)</span>';
-		if ($obj->facture_statut == Facture::STATUS_DRAFT) {
+		if ($obj->facture_statut == Facture::STATUS_DRAFT && $permissiontobill) {
 			print ' <a class="reposition" href="'.$_SERVER["PHP_SELF"].'?action=ask_unlinkline&expdet_id='.$obj->rowid.'" title="'.$langs->trans('Unlink').'">';
 			print img_picto($langs->trans('Unlink'), 'unlink', 'class="paddingleft"');
 			print '</a>';
-		} else {
+		} elseif ($obj->facture_statut != Facture::STATUS_DRAFT) {
 			print ' <span title="'.dol_escape_htmltag($langs->trans('FraisproInvoiceClosedCannotUnlink')).'">';
 			print img_picto($langs->trans('FraisproInvoiceClosedCannotUnlink'), 'lock', 'class="paddingleft"');
 			print '</span>';
 		}
 	} else {
 		print '<span class="opacitymedium">'.$langs->trans('NotLinked').'</span>';
-		print ' <a class="fraispro-link-open" href="#" data-expdet-id="'.$obj->rowid.'" title="'.$langs->trans('LinkToInvoiceLine').'">';
-		print img_picto($langs->trans('LinkToInvoiceLine'), 'link', 'class="paddingleft"');
-		print '</a>';
+		if ($permissiontobill) {
+			print ' <a class="fraispro-link-open" href="#" data-expdet-id="'.$obj->rowid.'" title="'.$langs->trans('LinkToInvoiceLine').'">';
+			print img_picto($langs->trans('LinkToInvoiceLine'), 'link', 'class="paddingleft"');
+			print '</a>';
+		}
 	}
 	print '</td>';
 
 	// Checkbox (right)
 	if (!$conf->main_checkbox_left_column) {
 		print '<td class="nowrap center">';
-		if (!$is_linked) {
+		if (!$is_linked && $permissiontobill) {
 			print '<input id="cb'.$obj->rowid.'" class="flat checkforselect" type="checkbox" name="toselect[]" value="'.$obj->rowid.'"'.($selected ? ' checked="checked"' : '').'>';
 		} else {
 			print '<span class="opacitymedium">—</span>';

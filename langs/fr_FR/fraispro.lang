@@ -6,6 +6,12 @@ ModuleFraisproDesc = Gestion et refacturation avancée des notes de frais. Perme
 FraisproSetup = Configuration de Fraispro
 FraisproSetupPage = Page de configuration de Fraispro
 
+# Permissions
+FraisproRightReceiptRead = Lire ses reçus et ceux de ses subordonnés
+FraisproRightReceiptWrite = Créer/modifier ses reçus et ceux de ses subordonnés
+FraisproRightReceiptDelete = Supprimer ses reçus et ceux de ses subordonnés
+FraisproRightReceiptReadAll = Étendre ces droits aux reçus de tous les utilisateurs
+
 # Index page
 FraisproArea = Accueil Fraispro
 

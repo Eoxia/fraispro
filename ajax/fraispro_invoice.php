@@ -63,11 +63,22 @@ if (!$res) {
 	die("Include of main fails");
 }
 
+/**
+ * @var Conf $conf
+ * @var DoliDB $db
+ * @var Translate $langs
+ * @var User $user
+ */
+
 require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+dol_include_once('/fraispro/lib/fraispro.lib.php');
 
 // Security check
 if (!isModEnabled("fraispro")) {
 	httponly_accessforbidden('Module fraispro not enabled');
+}
+if (!isModEnabled('invoice') || !$user->hasRight('facture', 'creer')) {
+	httponly_accessforbidden();
 }
 
 $action = GETPOST('action', 'aZ09');
@@ -92,6 +103,7 @@ if ($action == 'getinvoices') {
 	$sql .= " FROM ".MAIN_DB_PREFIX."facture as f";
 	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = f.fk_soc";
 	$sql .= " WHERE f.entity IN (".getEntity('facture').")";
+	$sql .= fraisproGetInvoiceSqlFilter($user);
 
 	// Allow filtering by status (-1 = all)
 	if ($status >= 0) {
@@ -131,7 +143,7 @@ if ($action == 'getinvoices') {
 if ($action == 'getinvoicelines') {
 	$fk_facture = GETPOSTINT('fk_facture');
 
-	if ($fk_facture <= 0) {
+	if (!fraisproIsInvoiceReachable($user, $fk_facture, 'creer')) {
 		echo json_encode(array('success' => false, 'error' => 'Invalid invoice ID'));
 		exit;
 	}
