@@ -1,0 +1,17 @@
+# Development files, kept out of the release archive (git archive)
+/.editorconfig        export-ignore
+/.gitattributes       export-ignore
+/.github              export-ignore
+/.gitignore           export-ignore
+/.tx                  export-ignore
+/build                export-ignore
+/composer.json        export-ignore
+/composer.lock        export-ignore
+/dev                  export-ignore
+/modulebuilder.txt    export-ignore
+/package.json         export-ignore
+/phpstan.baseline.neon export-ignore
+/phpstan.neon         export-ignore
+/RELEASE_NOTES.md     export-ignore
+/scripts              export-ignore
+/test                 export-ignore

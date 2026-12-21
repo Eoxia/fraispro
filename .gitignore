@@ -19,7 +19,6 @@
 # Other
 *.back
 /.editorconfig
-/.gitattributes
 
 scratch/
 # PHPStan cache
