@@ -76,6 +76,11 @@ class FraisproReceipt extends CommonObject
 	const STATUS_CANCELED = 9;
 
 	/**
+	 * VAT rates proposed on the lines of a receipt
+	 */
+	const VAT_RATES = array(20, 10, 5.5, 2.1, 0);
+
+	/**
 	 *  'type' field format:
 	 *  	'integer', 'integer:ObjectClass:PathToClass[:AddCreateButtonOrNot[:Filter[:Sortfield]]]',
 	 *  	'select' (list of values are in 'options'. for integer list of values are in 'arrayofkeyval'),
@@ -126,7 +131,7 @@ class FraisproReceipt extends CommonObject
 	public $fields = array(
 		'rowid' => array('type' => 'integer', 'label' => 'TechnicalID', 'enabled' => 1, 'position' => 1, 'notnull' => 1, 'visible' => 0, 'noteditable' => 1, 'index' => 1, 'css' => 'left', 'comment' => 'Id', 'lang' => 'fraispro@fraispro'),
 		'ref' => array('type' => 'varchar(128)', 'label' => 'Ref', 'enabled' => 1, 'position' => 10, 'notnull' => 1, 'visible' => 1, 'index' => 1, 'searchall' => 1, 'showoncombobox' => 1, 'validate' => 1, 'default' => '(PROV)', 'comment' => 'Reference', 'lang' => 'fraispro@fraispro'),
-		'fk_expensereport' => array('type' => 'integer:ExpenseReport:expensereport/class/expensereport.class.php', 'label' => 'ExpenseReport', 'enabled' => 1, 'position' => 20, 'notnull' => -1, 'visible' => 1, 'index' => 1, 'lang' => 'fraispro@fraispro'),
+		'fk_expensereport' => array('type' => 'integer:ExpenseReport:expensereport/class/expensereport.class.php', 'label' => 'ExpenseReport', 'enabled' => 1, 'position' => 20, 'notnull' => -1, 'visible' => 5, 'index' => 1, 'lang' => 'fraispro@fraispro'),
 		'fk_facture_fourn' => array('type' => 'integer:FactureFournisseur:fourn/class/fournisseur.facture.class.php', 'label' => 'SupplierInvoice', 'enabled' => 1, 'position' => 21, 'notnull' => -1, 'visible' => 1, 'index' => 1, 'lang' => 'fraispro@fraispro'),
 		'date_receipt' => array('type' => 'date', 'label' => 'Date', 'enabled' => 1, 'position' => 25, 'notnull' => -1, 'visible' => 1, 'lang' => 'fraispro@fraispro'),
 		'total_ht' => array('type' => 'double(24,8)', 'label' => 'TotalHT', 'enabled' => 1, 'position' => 26, 'notnull' => 1, 'default' => 0, 'visible' => 1, 'lang' => 'fraispro@fraispro'),
@@ -386,6 +391,294 @@ class FraisproReceipt extends CommonObject
 	}
 
 	/**
+	 * Lock the receipt until the end of the transaction and reload it, before changing it or sending it
+	 *
+	 * @return bool		False when an expense report already holds the receipt, that does not change any more
+	 */
+	public function lockUnsent(): bool
+	{
+		$resql = $this->db->query("SELECT rowid FROM ".$this->db->prefix().$this->table_element." WHERE rowid = ".((int) $this->id)." FOR UPDATE");
+
+		return $resql && $this->fetch($this->id, null, 0, 1) > 0 && !($this->fk_expensereport > 0);
+	}
+
+	/**
+	 * Get the expense reports of the author of the receipt that still take lines: the drafts, then the refused ones
+	 *
+	 * @return array<int,array{ref:string,start:int,end:int}>	Reference and period by id
+	 */
+	public function getOpenExpenseReports(): array
+	{
+		global $conf;
+
+		require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
+
+		$sql = "SELECT rowid, ref, date_debut, date_fin FROM ".$this->db->prefix()."expensereport";
+		$sql .= " WHERE entity = ".((int) $conf->entity)." AND fk_user_author = ".((int) $this->fk_user_creat);
+		$sql .= " AND fk_statut IN (".ExpenseReport::STATUS_DRAFT.", ".ExpenseReport::STATUS_REFUSED.")";
+		$sql .= " ORDER BY fk_statut ASC, date_debut DESC, rowid DESC";
+		$resql = $this->db->query($sql);
+		$reports = array();
+		while ($resql && ($obj = $this->db->fetch_object($resql))) {
+			$reports[(int) $obj->rowid] = array('ref' => $obj->ref, 'start' => (int) $this->db->jdate($obj->date_debut), 'end' => (int) $this->db->jdate($obj->date_fin));
+		}
+
+		return $reports;
+	}
+
+	/**
+	 * Send the receipt to an expense report of its author, with its files. The rights are up to the caller
+	 *
+	 * @param	User	$user		User sending the receipt
+	 * @param	int		$reportId	Expense report to fill, 0 for the one of the period of the receipt, created if there is none
+	 * @return	int					Id of the expense report, -1 if KO: nothing is changed and the reasons are in $this->errors
+	 */
+	public function sendToExpenseReport(User $user, int $reportId = 0): int
+	{
+		global $langs;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+		require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
+
+		$langs->loadLangs(array('errors', 'trips', 'fraispro@fraispro'));
+
+		$this->errors = array();
+		$report = new ExpenseReport($this->db);
+		$copiedFiles = array();
+
+		$this->db->begin();
+		if (!$this->fillExpenseReport($user, $report, $reportId, $copiedFiles)) {
+			$this->db->rollback();
+			foreach ($copiedFiles as $copiedFile) {
+				dol_delete_file($copiedFile, 1, 1);
+			}
+			return -1;
+		}
+		$this->db->commit();
+
+		foreach ($copiedFiles as $copiedFile) {
+			$report->addThumbs($copiedFile);
+		}
+		// As the card of the expense report does each time a line is added
+		if (!getDolGlobalString('MAIN_DISABLE_PDF_AUTOUPDATE') && $report->fetch($report->id) > 0) {
+			$report->generateDocument($report->model_pdf, $langs);
+		}
+
+		return (int) $report->id;
+	}
+
+	/**
+	 * Steps of the sending, inside its transaction
+	 *
+	 * @param	User			$user			User sending the receipt
+	 * @param	ExpenseReport	$report			Empty object, loaded with the expense report that takes the receipt
+	 * @param	int				$reportId		Expense report asked for, 0 for the one of the period
+	 * @param	string[]		$copiedFiles	Filled with the files written in the folder of the expense report
+	 * @return	bool							False if KO, with the reasons in $this->errors
+	 */
+	private function fillExpenseReport(User $user, ExpenseReport $report, int $reportId, array &$copiedFiles): bool
+	{
+		global $conf, $langs;
+
+		if (!$this->lockUnsent()) {
+			$this->errors[] = $langs->trans('FraisproErrorReceiptAlreadySent', $this->ref);
+			return false;
+		}
+
+		// The most recent file comes first: the one shown beside the form
+		$files = dol_dir_list($conf->fraispro->dir_output.'/'.dol_sanitizeFileName($this->ref), 'files', 0, '\.(png|jpe?g|gif|webp|pdf)$', '', 'date', SORT_DESC);
+		$lines = $this->getExpenseLines();
+		$this->checkExpenseFields($lines, !empty($files));
+		if (!empty($this->errors)) {
+			return false;
+		}
+
+		if ($reportId > 0 && !isset($this->getOpenExpenseReports()[$reportId])) {
+			$this->errors[] = $langs->trans('FraisproErrorReportNotOpen');
+			return false;
+		}
+		if ($reportId <= 0) {
+			$reportId = $this->getExpenseReportOfPeriod($user);
+		}
+		if ($reportId <= 0 || $report->fetch($reportId) <= 0) {
+			return false;
+		}
+		if (getDolGlobalString('EXPENSEREPORT_BLOCK_LINE_CREATION_IF_NOT_BETWEEN_DATES') && ($this->date_receipt < $report->date_debut || $this->date_receipt > $report->date_fin)) {
+			$this->errors[] = $langs->trans('WarningDateOfLineMustBeInExpenseReportRange');
+			return false;
+		}
+
+		$fileId = 0;
+		$reportDir = $conf->expensereport->dir_output.'/'.dol_sanitizeFileName($report->ref);
+		foreach ($files as $file) {
+			// The names of the photos are only unique inside a receipt
+			$name = dol_sanitizeFileName($this->ref).'_'.$file['name'];
+			dol_mkdir($reportDir);
+			$copiedFiles[] = $reportDir.'/'.$name;
+			$indexId = dol_copy($file['fullname'], $reportDir.'/'.$name) > 0 ? addFileIntoDatabaseIndex($reportDir, $name, $name, 'uploaded', 0, $report) : 0;
+			if ($indexId <= 0) {
+				$this->errors[] = $langs->trans('FraisproErrorFileNotAttached', $file['name']);
+				return false;
+			}
+			$fileId = $fileId > 0 ? $fileId : $indexId;
+		}
+
+		foreach ($lines as $line) {
+			$lineId = $report->addline($line['qty'], $line['pu_ttc'], (int) $this->fk_c_type_fees, (string) $line['tva_tx'], $this->date_receipt, $this->description ? $this->description : $this->ref, (int) $this->fk_project, 0, 0, $fileId);
+			if ($lineId <= 0) {
+				$this->errors[] = $report->error ? $langs->trans($report->error) : $langs->trans('Error');
+				return false;
+			}
+		}
+
+		$this->fk_expensereport = (int) $report->id;
+		if ($this->update($user) <= 0) {
+			$this->errors[] = $this->error ? $this->error : $langs->trans('Error');
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Get the lines the receipt adds to an expense report: its own ones, or a single one made of its totals
+	 *
+	 * @return array<int,array{qty:float,pu_ttc:float,tva_tx:float}>	Empty when the receipt has no amount, or totals that match no VAT rate
+	 */
+	private function getExpenseLines(): array
+	{
+		$sql = "SELECT qty, pu_ttc, tva_tx FROM ".$this->db->prefix()."fraispro_receipt_det";
+		$sql .= " WHERE fk_fraispro_receipt = ".((int) $this->id)." AND pu_ttc <> 0 ORDER BY rowid ASC";
+		$resql = $this->db->query($sql);
+		$lines = array();
+		while ($resql && ($obj = $this->db->fetch_object($resql))) {
+			$lines[] = array('qty' => (float) $obj->qty, 'pu_ttc' => (float) $obj->pu_ttc, 'tva_tx' => (float) $obj->tva_tx);
+		}
+		if (!empty($lines) || empty((float) $this->total_ttc)) {
+			return $lines;
+		}
+
+		// Only the amount paid is known: no VAT to claim back
+		if (empty((float) $this->total_ht) && empty((float) $this->total_tva)) {
+			return array(array('qty' => 1.0, 'pu_ttc' => (float) $this->total_ttc, 'tva_tx' => 0.0));
+		}
+		if (abs($this->total_ht + $this->total_tva - $this->total_ttc) >= 0.01) {
+			return array();
+		}
+
+		$closestRate = null;
+		$smallestGap = 0.015; // Two roundings to the cent
+		foreach (self::VAT_RATES as $rate) {
+			$gap = abs($this->total_ttc - $this->total_ttc / (1 + $rate / 100) - $this->total_tva);
+			if ($gap < $smallestGap) {
+				$closestRate = $rate;
+				$smallestGap = $gap;
+			}
+		}
+
+		return $closestRate === null ? array() : array(array('qty' => 1.0, 'pu_ttc' => (float) $this->total_ttc, 'tva_tx' => (float) $closestRate));
+	}
+
+	/**
+	 * Check that the receipt holds what an expense report asks for, and add what is missing to $this->errors
+	 *
+	 * @param	array<int,array{qty:float,pu_ttc:float,tva_tx:float}>	$lines		Lines of the receipt
+	 * @param	bool													$hasFile	True if the receipt has a file to attach
+	 * @return	void
+	 */
+	private function checkExpenseFields(array $lines, bool $hasFile): void
+	{
+		global $langs;
+
+		$requiredFields = array(
+			'Date' => !empty($this->date_receipt),
+			'Type' => $this->fk_c_type_fees > 0,
+			'TotalTTC' => !empty($lines) || !empty((float) $this->total_ttc),
+			'Project' => $this->fk_project > 0 || !isModEnabled('project') || !getDolGlobalString('EXPENSEREPORT_PROJECT_IS_REQUIRED'),
+			'File' => $hasFile || !getDolGlobalString('EXPENSEREPORT_FILE_IS_REQUIRED')
+		);
+		foreach ($requiredFields as $label => $isFilled) {
+			if (!$isFilled) {
+				$this->errors[] = $langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv($label));
+			}
+		}
+
+		if (empty($lines)) {
+			if (!empty((float) $this->total_ttc)) {
+				$this->errors[] = $langs->trans('FraisproErrorTotalsWithoutRate');
+			}
+			return;
+		}
+
+		$remainingTtc = (float) $this->total_ttc;
+		$remainingVat = (float) $this->total_tva;
+		foreach ($lines as $line) {
+			$lineTtc = (float) price2num($line['qty'] * $line['pu_ttc'], 'MT');
+			$remainingTtc -= $lineTtc;
+			$remainingVat -= $lineTtc - $lineTtc / (1 + $line['tva_tx'] / 100);
+		}
+		// The totals are optional when there are lines. The VAT of each line may be a cent away from the one of the receipt
+		$isVatWrong = !empty((float) $this->total_tva + (float) $this->total_ht) && abs($remainingVat) > 0.01 * (count($lines) + 1);
+		if (!empty((float) $this->total_ttc) && (abs($remainingTtc) >= 0.005 || $isVatWrong)) {
+			$this->errors[] = $langs->trans('FraisproErrorLinesDoNotMatchTotals', price($remainingTtc, 0, '', 1, 2, 2), price($remainingVat, 0, '', 1, 2, 2));
+		}
+	}
+
+	/**
+	 * Get the open expense report of the author whose period holds the date of the receipt, or create the one of the month
+	 *
+	 * @param	User	$user	User sending the receipt
+	 * @return	int				Id of the expense report, 0 if KO with the reason in $this->errors
+	 */
+	private function getExpenseReportOfPeriod(User $user): int
+	{
+		global $langs;
+
+		foreach ($this->getOpenExpenseReports() as $reportId => $period) {
+			if ($this->date_receipt >= $period['start'] && $this->date_receipt <= $period['end']) {
+				return $reportId;
+			}
+		}
+
+		$author = new User($this->db);
+		$author->fetch($this->fk_user_creat);
+
+		$year = (int) dol_print_date($this->date_receipt, '%Y');
+		$month = (int) dol_print_date($this->date_receipt, '%m');
+		$report = new ExpenseReport($this->db);
+		$report->fk_user_author = $author->id;
+		$report->date_debut = dol_get_first_day($year, $month);
+		$report->date_fin = dol_get_last_day($year, $month);
+
+		if (!getDolGlobalString('EXPENSEREPORT_ALLOW_OVERLAPPING_PERIODS')) {
+			$overlapId = $report->periodExists($author, $report->date_debut, $report->date_fin);
+			if ($overlapId > 0) {
+				$overlap = new ExpenseReport($this->db);
+				$overlap->fetch($overlapId);
+				$this->errors[] = $langs->trans('FraisproErrorPeriodTaken', $overlap->ref);
+				return 0;
+			}
+		}
+
+		// Same default approver as the creation form of the core
+		$approverId = getDolGlobalInt('EXPENSEREPORT_DEFAULT_VALIDATOR');
+		if ($approverId <= 0) {
+			$approverId = (int) ($author->fk_user_expense_validator > 0 ? $author->fk_user_expense_validator : $author->fk_user);
+		}
+		if (in_array($approverId, (array) $report->fetch_users_approver_expensereport())) {
+			$report->fk_user_validator = $approverId;
+		}
+
+		$reportId = $report->create($user);
+		if ($reportId <= 0) {
+			$this->errors[] = $report->error ? $report->error : $langs->trans('Error');
+			return 0;
+		}
+
+		return $reportId;
+	}
+
+	/**
 	 * Clone an object into another one
 	 *
 	 * @param	User 	$user		User that creates
@@ -417,6 +710,8 @@ class FraisproReceipt extends CommonObject
 		unset($object->id);
 		unset($object->fk_user_creat);
 		unset($object->import_key);
+		unset($object->fk_expensereport);
+		unset($object->fk_facture_fourn);
 
 		// Clear fields
 		if (property_exists($object, 'ref')) {
@@ -1419,6 +1714,11 @@ class FraisproReceiptLine extends CommonObjectLine
 	public $label;
 	public $fk_c_type_fees;
 	public $description;
+
+	/**
+	 * @var string Comment of the line. Without it, the core gives an empty array, written as 'Array' in the database
+	 */
+	public $comments = '';
 	public $qty;
 	public $pu_ht;
 	public $pu_ttc;

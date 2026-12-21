@@ -60,7 +60,7 @@ if ($action == 'delete' && !empty($id)) {
             accessforbidden();
         }
 
-        $deletedRef = !empty($receipt->ref) ? $receipt->ref : '(PROV' . $receipt->rowid . ')';
+        $deletedRef = !empty($receipt->ref) ? $receipt->ref : '(PROV' . $receipt->id . ')';
         $res = $receipt->delete($user);
         if ($res > 0) {
             setEventMessages("Le reçu " . $deletedRef . " a été supprimé.", null, 'mesgs');
@@ -102,67 +102,86 @@ $langs->loadLangs(['fraispro@fraispro', 'projects']);
 
 if ($action == 'save_traitement' && !empty($id)) {
     $receipt = new FraisproReceipt($db);
-    if ($receipt->fetch($id) > 0) {
+    if ($receipt->fetch($id, null, 0, 1) > 0) {
         if (!$receipt->isReachable($user, 'write')) {
             accessforbidden();
         }
 
-        // The reference is not read: the folder of the files is named after it
-        $receipt->date_receipt = GETPOST('date_receipt', 'alpha');
-        $receipt->description = GETPOST('description', 'restricthtml');
-        $receipt->fk_project = (GETPOST('fk_project', 'int') > 0 ? GETPOST('fk_project', 'int') : 0);
-        $receipt->fk_c_type_fees = (GETPOST('fk_c_type_fees', 'int') > 0 ? GETPOST('fk_c_type_fees', 'int') : 0);
-        
-        $receipt->total_ht = (float)price2num(GETPOST('total_ht', 'alpha'));
-        $receipt->total_tva = (float)price2num(GETPOST('total_tva', 'alpha'));
-        $receipt->total_ttc = (float)price2num(GETPOST('total_ttc', 'alpha'));
-        
-        $resUpdate = $receipt->update($user);
-        if ($resUpdate < 0) {
-            if (GETPOST('ajax', 'int')) {
-                header('Content-Type: application/json');
-                echo json_encode(['success' => false, 'error' => $receipt->error]);
-                exit;
-            }
-            setEventMessages($receipt->error, $receipt->errors, 'errors');
+        $isAjax = GETPOSTINT('ajax') > 0;
+        $isSending = GETPOSTISSET('send');
+        if ($isSending && !fraisproCanFillExpenseReportOf($user, (int) $receipt->fk_user_creat)) {
+            accessforbidden();
         }
-        
-        // Save lines (basic mock for now)
-        // We delete old lines and recreate them
-        $db->query("DELETE FROM " . MAIN_DB_PREFIX . "fraispro_receipt_det WHERE fk_fraispro_receipt = " . (int)$id);
-        
-        $lines_tva = GETPOST('lines_tva', 'array');
-        $lines_pu_ht = GETPOST('lines_pu_ht', 'array');
-        $lines_pu_ttc = GETPOST('lines_pu_ttc', 'array');
-        $lines_qty = GETPOST('lines_qty', 'array');
-        $lines_ht = GETPOST('lines_ht', 'array');
-        $lines_ttc = GETPOST('lines_ttc', 'array');
-        
-        if (is_array($lines_tva)) {
-            $lineObj = new FraisproReceiptLine($db);
+
+        $db->begin();
+        $isSaved = $receipt->lockUnsent();
+        if ($isSaved) {
+            // The reference is not read: the folder of the files is named after it
+            $receipt->date_receipt = GETPOST('date_receipt', 'alpha');
+            $receipt->description = GETPOST('description', 'restricthtml');
+            $receipt->fk_project = (GETPOST('fk_project', 'int') > 0 ? GETPOST('fk_project', 'int') : 0);
+            $receipt->fk_c_type_fees = (GETPOST('fk_c_type_fees', 'int') > 0 ? GETPOST('fk_c_type_fees', 'int') : 0);
+
+            $receipt->total_ht = (float)price2num(GETPOST('total_ht', 'alpha'));
+            $receipt->total_tva = (float)price2num(GETPOST('total_tva', 'alpha'));
+            $receipt->total_ttc = (float)price2num(GETPOST('total_ttc', 'alpha'));
+
+            // We delete old lines and recreate them
+            $isSaved = $receipt->update($user) > 0
+                && $db->query("DELETE FROM " . MAIN_DB_PREFIX . "fraispro_receipt_det WHERE fk_fraispro_receipt = " . (int)$id);
+
+            $lines_tva = GETPOST('lines_tva', 'array');
+            $lines_pu_ht = GETPOST('lines_pu_ht', 'array');
+            $lines_pu_ttc = GETPOST('lines_pu_ttc', 'array');
+            $lines_qty = GETPOST('lines_qty', 'array');
+            $lines_ht = GETPOST('lines_ht', 'array');
+            $lines_ttc = GETPOST('lines_ttc', 'array');
+
             foreach ($lines_tva as $k => $tva) {
-                // skip hidden template
-                if ($k === 0 && empty($lines_pu_ht[$k]) && empty($lines_ttc[$k])) continue;
-                
+                // The hidden template of the form is posted with the lines
+                if (!$isSaved || (empty((float)($lines_pu_ht[$k] ?? 0)) && empty((float)($lines_pu_ttc[$k] ?? 0)))) {
+                    continue;
+                }
+
+                $lineObj = new FraisproReceiptLine($db);
                 $lineObj->fk_fraispro_receipt = $id;
-                $lineObj->description = '';
                 $lineObj->qty = (int)($lines_qty[$k] ?? 1);
                 $lineObj->pu_ht = (float)($lines_pu_ht[$k] ?? 0);
                 $lineObj->pu_ttc = (float)($lines_pu_ttc[$k] ?? 0);
                 $lineObj->total_ht = (float)($lines_ht[$k] ?? 0);
                 $lineObj->total_ttc = (float)($lines_ttc[$k] ?? 0);
                 $lineObj->tva_tx = (float)$tva;
-                $lineObj->insert();
+                $isSaved = $lineObj->insert() > 0;
             }
+        } else {
+            $receipt->error = $langs->trans('FraisproErrorReceiptAlreadySent', $receipt->ref);
         }
-        
-        if (GETPOST('ajax', 'int')) {
+
+        if ($isSaved) {
+            $db->commit();
+        } else {
+            $db->rollback();
+        }
+
+        if ($isAjax) {
             header('Content-Type: application/json');
-            echo json_encode(['success' => true]);
+            echo json_encode($isSaved ? ['success' => true] : ['success' => false, 'error' => $receipt->error]);
             exit;
         }
-        
-        setEventMessages("Brouillon sauvegardé.", null, 'mesgs');
+
+        if (!$isSaved) {
+            setEventMessages($receipt->error ?: $langs->trans('Error'), $receipt->errors, 'errors');
+        } elseif (!$isSending) {
+            setEventMessages("Brouillon sauvegardé.", null, 'mesgs');
+        } else {
+            $reportId = $receipt->sendToExpenseReport($user, GETPOSTINT('fk_expensereport'));
+            if ($reportId > 0) {
+                setEventMessages($langs->trans('FraisproReceiptSent', $receipt->ref, fraisproGetExpenseReportLink($reportId)), null, 'mesgs');
+                header("Location: ?");
+                exit;
+            }
+            setEventMessages($langs->trans('FraisproReceiptNotSent', $receipt->ref), $receipt->errors, 'errors');
+        }
         header("Location: ?action=edit&id=" . $id);
         exit;
     }
@@ -172,6 +191,11 @@ if ($action == 'edit' && !empty($id)) {
     $receipt = new FraisproReceipt($db);
     if ($receipt->fetch($id) <= 0 || !$receipt->isReachable($user, 'write')) {
         accessforbidden();
+    }
+    if ($receipt->fk_expensereport > 0) {
+        setEventMessages($langs->trans('FraisproErrorReceiptAlreadySent', $receipt->ref) . ' ' . fraisproGetExpenseReportLink((int) $receipt->fk_expensereport), null, 'warnings');
+        header("Location: ?");
+        exit;
     }
 }
 
@@ -201,6 +225,9 @@ if (file_exists($fraispro_header)) {
 
 if ($action == 'edit' && !empty($id)) {
     require_once __DIR__ . '/traitement_edit.php';
+    // The messages are printed by the footer
+    llxFooter();
+    $db->close();
     exit;
 }
 
