@@ -28,12 +28,6 @@ parameters:
 			message: '#^Negated boolean expression is always true\.$#'
 			identifier: booleanNot.alwaysTrue
 			count: 1
-			path: ajax/fraispro.php
-
-		-
-			message: '#^Negated boolean expression is always true\.$#'
-			identifier: booleanNot.alwaysTrue
-			count: 1
 			path: ajax/fraispro_invoice.php
 
 		-
@@ -41,12 +35,6 @@ parameters:
 			identifier: variable.undefined
 			count: 6
 			path: ajax/fraispro_invoice.php
-
-		-
-			message: '#^Variable \$db might not be defined\.$#'
-			identifier: variable.undefined
-			count: 2
-			path: alter_db.php
 
 		-
 			message: '#^Parameter \#1 \$year of function dol_get_last_day expects int, string given\.$#'
@@ -113,48 +101,6 @@ parameters:
 			identifier: ternary.alwaysTrue
 			count: 1
 			path: class/actions_fraispro.class.php
-
-		-
-			message: '#^Cannot access property \$rowid on object\|false\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: class/api_fraispro.class.php
-
-		-
-			message: '#^Comparison operation "\=\=" between \*NEVER\* and \-2 results in an error\.$#'
-			identifier: equal.invalid
-			count: 1
-			path: class/api_fraispro.class.php
-
-		-
-			message: '#^Comparison operation "\>" between \*NEVER\* and 0 results in an error\.$#'
-			identifier: greater.invalid
-			count: 1
-			path: class/api_fraispro.class.php
-
-		-
-			message: '#^Left side of && is always false\.$#'
-			identifier: booleanAnd.leftAlwaysFalse
-			count: 3
-			path: class/api_fraispro.class.php
-
-		-
-			message: '#^Loose comparison using \!\= between \*NEVER\* and ''\-1'' will always evaluate to true\.$#'
-			identifier: notEqual.alwaysTrue
-			count: 1
-			path: class/api_fraispro.class.php
-
-		-
-			message: '#^Loose comparison using \=\= between \*NEVER\* and \-2 will always evaluate to false\.$#'
-			identifier: equal.alwaysFalse
-			count: 1
-			path: class/api_fraispro.class.php
-
-		-
-			message: '#^Result of && is always false\.$#'
-			identifier: booleanAnd.alwaysFalse
-			count: 1
-			path: class/api_fraispro.class.php
 
 		-
 			message: '#^Call to function method_exists\(\) with \$this\(Fraispro\) and ''getLibStatut'' will always evaluate to true\.$#'
@@ -859,30 +805,6 @@ parameters:
 			path: core/modules/fraispro/doc/pdf_standard_fraispro.modules.php
 
 		-
-			message: '#^Cannot access property \$email on object\|false\.$#'
-			identifier: property.nonObject
-			count: 3
-			path: core/modules/mailings/mailing_fraispro_selector1.modules.php
-
-		-
-			message: '#^Cannot access property \$firstname on object\|false\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: core/modules/mailings/mailing_fraispro_selector1.modules.php
-
-		-
-			message: '#^Cannot access property \$id on object\|false\.$#'
-			identifier: property.nonObject
-			count: 3
-			path: core/modules/mailings/mailing_fraispro_selector1.modules.php
-
-		-
-			message: '#^Cannot access property \$lastname on object\|false\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: core/modules/mailings/mailing_fraispro_selector1.modules.php
-
-		-
 			message: '#^If condition is always false\.$#'
 			identifier: if.alwaysFalse
 			count: 1
@@ -925,48 +847,6 @@ parameters:
 			path: expensereport_create.php
 
 		-
-			message: '#^Call to function is_numeric\(\) with 0 will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 2
-			path: fraispro_agenda.php
-
-		-
-			message: '#^Negated boolean expression is always true\.$#'
-			identifier: booleanNot.alwaysTrue
-			count: 1
-			path: fraispro_agenda.php
-
-		-
-			message: '#^If condition is always false\.$#'
-			identifier: if.alwaysFalse
-			count: 2
-			path: fraispro_card.php
-
-		-
-			message: '#^Negated boolean expression is always true\.$#'
-			identifier: booleanNot.alwaysTrue
-			count: 1
-			path: fraispro_card.php
-
-		-
-			message: '#^Negated boolean expression is always true\.$#'
-			identifier: booleanNot.alwaysTrue
-			count: 1
-			path: fraispro_contact.php
-
-		-
-			message: '#^Negated boolean expression is always true\.$#'
-			identifier: booleanNot.alwaysTrue
-			count: 1
-			path: fraispro_document.php
-
-		-
-			message: '#^Variable \$upload_dir might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: fraispro_document.php
-
-		-
 			message: '#^Negated boolean expression is always true\.$#'
 			identifier: booleanNot.alwaysTrue
 			count: 1
@@ -989,12 +869,6 @@ parameters:
 			identifier: variable.undefined
 			count: 18
 			path: fraispro_list.php
-
-		-
-			message: '#^Negated boolean expression is always true\.$#'
-			identifier: booleanNot.alwaysTrue
-			count: 1
-			path: fraispro_note.php
 
 		-
 			message: '#^Binary operation "\*" between float and string results in an error\.$#'
@@ -1157,12 +1031,6 @@ parameters:
 			identifier: booleanNot.alwaysTrue
 			count: 1
 			path: fraisproreceipt_note.php
-
-		-
-			message: '#^If condition is always true\.$#'
-			identifier: if.alwaysTrue
-			count: 4
-			path: lib/fraispro_fraispro.lib.php
 
 		-
 			message: '#^If condition is always true\.$#'

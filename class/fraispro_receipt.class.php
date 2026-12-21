@@ -25,6 +25,7 @@
 
 // Put here all includes required by your class file
 require_once DOL_DOCUMENT_ROOT.'/core/class/commonobject.class.php';
+dol_include_once('/fraispro/lib/fraispro.lib.php');
 //require_once DOL_DOCUMENT_ROOT . '/societe/class/societe.class.php';
 //require_once DOL_DOCUMENT_ROOT . '/product/class/product.class.php';
 
@@ -318,6 +319,10 @@ class FraisproReceipt extends CommonObject
 	 */
 	public function create(User $user, $notrigger = 0)
 	{
+		if ($this->isRefTaken()) {
+			return -1;
+		}
+
 		$result = $this->createCommon($user, $notrigger);
 
 		// uncomment lines below if you want to validate object after creation
@@ -328,6 +333,56 @@ class FraisproReceipt extends CommonObject
 		// }
 
 		return $result;
+	}
+
+	/**
+	 * Tell if another receipt has the reference of this one: the folder of the files is named after it, both would share it
+	 *
+	 * @return	bool	True if the reference is taken, the error is then set
+	 */
+	private function isRefTaken(): bool
+	{
+		global $langs;
+
+		if (empty($this->ref) || $this->ref == '(PROV)') {
+			return false;
+		}
+
+		$sql = "SELECT rowid FROM ".$this->db->prefix().$this->table_element." WHERE ref = '".$this->db->escape($this->ref)."' AND rowid <> ".((int) $this->id);
+		$resql = $this->db->query($sql);
+		if (!$resql || $this->db->num_rows($resql) == 0) {
+			return false;
+		}
+
+		$langs->load('errors');
+		$this->error = $langs->trans('ErrorRefAlreadyExists', $this->ref);
+		$this->errors[] = $this->error;
+
+		return true;
+	}
+
+	/**
+	 * Tell if the user reaches this receipt: they have the right, and it is theirs, one of a user below them, or they have
+	 * the right to reach everybody
+	 *
+	 * @param	User	$user	User asking
+	 * @param	string	$right	'read', 'write' or 'delete'
+	 * @return	bool			True if the user reaches it
+	 */
+	public function isReachable(User $user, string $right = 'read'): bool
+	{
+		return $user->hasRight('fraispro', 'receipt', $right) && fraisproIsAuthorReachable($user, (int) $this->fk_user_creat, 'receipt');
+	}
+
+	/**
+	 * Tell if the user may delete this receipt. A draft goes with the right to change it
+	 *
+	 * @param	User	$user	User asking
+	 * @return	bool			True if the user may delete it
+	 */
+	public function isDeletable(User $user): bool
+	{
+		return $this->isReachable($user, 'delete') || ($this->status == self::STATUS_DRAFT && $this->isReachable($user, 'write'));
 	}
 
 	/**
@@ -552,6 +607,10 @@ class FraisproReceipt extends CommonObject
 	 */
 	public function update(User $user, $notrigger = 0)
 	{
+		if ($this->isRefTaken()) {
+			return -1;
+		}
+
 		return $this->updateCommon($user, $notrigger);
 	}
 

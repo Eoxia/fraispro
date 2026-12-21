@@ -89,19 +89,10 @@ if (!empty($user->socid) && $user->socid > 0) {
 // Initialize a technical object to manage hooks. Note that conf->hooks_modules contains array
 //$hookmanager->initHooks(array($object->element.'index'));
 
-// Security check (enable the most restrictive one)
-//if ($user->socid > 0) accessforbidden();
-//if ($user->socid > 0) $socid = $user->socid;
-//if (!isModEnabled('fraispro')) {
-//	accessforbidden('Module not enabled');
-//}
-//if (! $user->hasRight('fraispro', 'Fraispro', 'read')) {
-//	accessforbidden();
-//}
-//restrictedArea($user, 'fraispro', 0, 'fraispro_myobject', 'Fraispro', '', 'rowid');
-//if (empty($user->admin)) {
-//	accessforbidden('Must be admin');
-//}
+// Security check
+if (!isModEnabled('fraispro') || (!$user->hasRight('fraispro', 'receipt', 'read') && !$user->hasRight('expensereport', 'lire'))) {
+	accessforbidden();
+}
 
 
 /*

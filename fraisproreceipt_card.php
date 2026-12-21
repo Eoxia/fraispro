@@ -142,22 +142,12 @@ if (empty($action) && empty($id) && empty($ref)) {
 // Load object
 include DOL_DOCUMENT_ROOT.'/core/actions_fetchobject.inc.php'; // Must be 'include', not 'include_once'.
 
-// There is several ways to check permission.
-// Set $enablepermissioncheck to 1 to enable a minimum low level of checks
-$enablepermissioncheck = getDolGlobalInt('MYMODULE_ENABLE_PERMISSION_CHECK');
-if ($enablepermissioncheck) {
-	$permissiontoread = $user->hasRight('fraispro', 'fraisproreceipt', 'read');
-	$permissiontoadd = $user->hasRight('fraispro', 'fraisproreceipt', 'write'); // Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
-	$permissiontodelete = $user->hasRight('fraispro', 'fraisproreceipt', 'delete') || ($permissiontoadd && isset($object->status) && $object->status == $object::STATUS_DRAFT);
-	$permissionnote = $user->hasRight('fraispro', 'fraisproreceipt', 'write'); // Used by the include of actions_setnotes.inc.php
-	$permissiondellink = $user->hasRight('fraispro', 'fraisproreceipt', 'write'); // Used by the include of actions_dellink.inc.php
-} else {
-	$permissiontoread = 1;
-	$permissiontoadd = 1; // Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
-	$permissiontodelete = 1;
-	$permissionnote = 1;
-	$permissiondellink = 1;
-}
+// A receipt being created is the one of the user
+$permissiontoread = empty($object->id) ? $user->hasRight('fraispro', 'receipt', 'read') : $object->isReachable($user);
+$permissiontoadd = empty($object->id) ? $user->hasRight('fraispro', 'receipt', 'write') : $object->isReachable($user, 'write'); // Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
+$permissiontodelete = !empty($object->id) && $object->isDeletable($user);
+$permissionnote = $permissiontoadd; // Used by the include of actions_setnotes.inc.php
+$permissiondellink = $permissiontoadd; // Used by the include of actions_dellink.inc.php
 
 $upload_dir = $conf->fraispro->multidir_output[isset($object->entity) ? $object->entity : 1].'/fraisproreceipt';
 
@@ -204,7 +194,7 @@ if (empty($reshook)) {
 	// Actions cancel, add, update, update_extras, confirm_validate, confirm_delete, confirm_deleteline, confirm_clone, confirm_close, confirm_setdraft, confirm_reopen
 
     // Addline intercept
-	if ($action == 'addline') {
+	if ($action == 'addline' && $permissiontoadd) {
 		$error = 0;
 		$fk_c_type_fees = GETPOSTINT('fk_c_type_fees');
 		$date = GETPOST('date', 'alpha');
@@ -230,7 +220,7 @@ if (empty($reshook)) {
 	}
 	
 	// Deleteline intercept
-	if ($action == 'confirm_deleteline' && $confirm == 'yes') {
+	if ($action == 'confirm_deleteline' && $confirm == 'yes' && $permissiontoadd) {
 		if ($object->deleteLine($user, $lineid) > 0) {
 			$object->update_price(0, 'auto');
 			header("Location: " . $_SERVER["PHP_SELF"] . "?id=" . $object->id);

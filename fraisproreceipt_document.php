@@ -137,17 +137,8 @@ if ($id > 0 || !empty($ref)) {
 	$upload_dir = $conf->fraispro->multidir_output[$object->entity ? $object->entity : $conf->entity]."/fraisproreceipt/".get_exdir(0, 0, 0, 1, $object);
 }
 
-// Permissions
-// (There are several ways to check permission.)
-// Set $enablepermissioncheck to 1 to enable a minimum low level of checks
-$enablepermissioncheck = getDolGlobalInt('MYMODULE_ENABLE_PERMISSION_CHECK');
-if ($enablepermissioncheck) {
-	$permissiontoread = $user->hasRight('fraispro', 'fraisproreceipt', 'read');
-	$permissiontoadd  = $user->hasRight('fraispro', 'fraisproreceipt', 'write'); // Used by the include of actions_addupdatedelete.inc.php and actions_linkedfiles.inc.php
-} else {
-	$permissiontoread = 1;
-	$permissiontoadd  = 1;
-}
+$permissiontoread = !empty($object->id) && $object->isReachable($user);
+$permissiontoadd = !empty($object->id) && $object->isReachable($user, 'write');
 
 // Security check (enable the most restrictive one)
 //if ($user->socid > 0) accessforbidden();

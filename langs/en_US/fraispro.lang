@@ -13,6 +13,12 @@ FraisproSetup = Fraispro setup
 FraisproSetupPage = Fraispro setup page
 
 #
+# Permissions
+FraisproRightReceiptRead = Read own receipts and those of subordinates
+FraisproRightReceiptWrite = Create/modify own receipts and those of subordinates
+FraisproRightReceiptDelete = Delete own receipts and those of subordinates
+FraisproRightReceiptReadAll = Extend these permissions to the receipts of all users
+
 # Index page
 #
 FraisproArea = Home Fraispro

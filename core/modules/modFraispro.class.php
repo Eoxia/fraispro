@@ -35,6 +35,11 @@ include_once DOL_DOCUMENT_ROOT.'/core/modules/DolibarrModules.class.php';
 class modFraispro extends DolibarrModules
 {
 	/**
+	 * @var int[] Minimum version of Saturne, the first one handling the voice messages of its media block
+	 */
+	public $need_saturne_version = array(23, 13, 0);
+
+	/**
 	 * Constructor. Define names, constants, directories, boxes, permissions
 	 *
 	 * @param DoliDB $db Database handler
@@ -119,13 +124,9 @@ class modFraispro extends DolibarrModules
 			),
 			// Set here all hooks context managed by module. To find available hook context, make a "grep -r '>initHooks(' *" on source code. You can also set hook context to 'all'
 			/* BEGIN MODULEBUILDER HOOKSCONTEXTS */
-			'hooks' => array(
-				//   'data' => array(
-				//       'hookcontext1',
-				//       'hookcontext2',
-				//   ),
-				//   'entity' => '0',
-			),
+			// checkSecureAccess() opens the files of the receipts. The core calls it with whatever context is loaded: 'main'
+			// is on every page of a logged in user, the others cover the entry points naming theirs
+			'hooks' => array('main', 'login', 'document', 'viewimage', 'fileslib'),
 			/* END MODULEBUILDER HOOKSCONTEXTS */
 			// Set this to 1 if features of module are opened to external users
 			'moduleforexternal' => 0,
@@ -294,24 +295,22 @@ class modFraispro extends DolibarrModules
 		$r = 0;
 		// Add here entries to declare new permissions
 		/* BEGIN MODULEBUILDER PERMISSIONS */
-		/*
-		$o = 1;
-		$this->rights[$r][0] = $this->numero . sprintf("%02d", ($o * 10) + 1); // Permission id (must not be already used)
-		$this->rights[$r][1] = 'Read objects of Fraispro'; // Permission label
-		$this->rights[$r][4] = 'Fraispro';
-		$this->rights[$r][5] = 'read'; // In php code, permission will be checked by test if ($user->hasRight('fraispro', 'Fraispro', 'read'))
-		$r++;
-		$this->rights[$r][0] = $this->numero . sprintf("%02d", ($o * 10) + 2); // Permission id (must not be already used)
-		$this->rights[$r][1] = 'Create/Update objects of Fraispro'; // Permission label
-		$this->rights[$r][4] = 'Fraispro';
-		$this->rights[$r][5] = 'write'; // In php code, permission will be checked by test if ($user->hasRight('fraispro', 'Fraispro', 'write'))
-		$r++;
-		$this->rights[$r][0] = $this->numero . sprintf("%02d", ($o * 10) + 3); // Permission id (must not be already used)
-		$this->rights[$r][1] = 'Delete objects of Fraispro'; // Permission label
-		$this->rights[$r][4] = 'Fraispro';
-		$this->rights[$r][5] = 'delete'; // In php code, permission will be checked by test if ($user->hasRight('fraispro', 'Fraispro', 'delete'))
-		$r++;
-		*/
+		// Fields: 0 = id, 1 = label, 4 and 5 = names used by $user->hasRight('fraispro', <4>, <5>)
+		// The first name is not 'fraisproreceipt': document.php would take it for the folder of the same name and open
+		// every file below to each user having this right
+		$receiptRights = array(
+			1 => array('read', 'FraisproRightReceiptRead'),
+			2 => array('write', 'FraisproRightReceiptWrite'),
+			3 => array('delete', 'FraisproRightReceiptDelete'),
+			4 => array('readall', 'FraisproRightReceiptReadAll'),
+		);
+		foreach ($receiptRights as $position => $receiptRight) {
+			$this->rights[$r][0] = $this->numero.sprintf('%02d', 10 + $position);
+			$this->rights[$r][1] = $receiptRight[1];
+			$this->rights[$r][4] = 'receipt';
+			$this->rights[$r][5] = $receiptRight[0];
+			$r++;
+		}
 		/* END MODULEBUILDER PERMISSIONS */
 
 
@@ -331,7 +330,7 @@ class modFraispro extends DolibarrModules
 			'langs' => 'fraispro@fraispro', // Lang file to use (without .lang) by module. File must be in langs/code_CODE/ directory.
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("fraispro")', // Define condition to show or hide menu entry. Use 'isModEnabled("fraispro")' if entry must be visible if module is enabled.
-			'perms' => '1', // Use 'perms'=>'$user->hasRight("fraispro", "Fraispro", "read")' if you want your menu with a permission rules
+			'perms' => '$user->hasRight("fraispro", "receipt", "read") || $user->hasRight("expensereport", "lire")',
 			'target' => '',
 			'user' => 2, // 0=Menu for internal users, 1=external users, 2=both
 		);
@@ -351,7 +350,7 @@ class modFraispro extends DolibarrModules
 			'langs' => 'fraispro@fraispro',
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("fraispro")',
-			'perms' => '1',
+			'perms' => '$user->hasRight("fraispro", "receipt", "read")',
 			'target' => '',
 			'user' => 2,
 		);
@@ -365,7 +364,7 @@ class modFraispro extends DolibarrModules
 			'langs' => 'fraispro@fraispro',
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("fraispro")',
-			'perms' => '1',
+			'perms' => '$user->hasRight("fraispro", "receipt", "write")',
 			'target' => '',
 			'user' => 2,
 		);
@@ -379,7 +378,7 @@ class modFraispro extends DolibarrModules
 			'langs' => 'fraispro@fraispro',
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("fraispro")',
-			'perms' => '1',
+			'perms' => '$user->hasRight("fraispro", "receipt", "read")',
 			'target' => '',
 			'user' => 2,
 		);
@@ -396,7 +395,7 @@ class modFraispro extends DolibarrModules
 			'langs' => 'fraispro@fraispro',
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("fraispro")',
-			'perms' => '1',
+			'perms' => '$user->hasRight("expensereport", "lire")',
 			'target' => '',
 			'user' => 2,
 		);
@@ -410,7 +409,7 @@ class modFraispro extends DolibarrModules
 			'langs' => 'fraispro@fraispro',
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("fraispro")',
-			'perms' => '1',
+			'perms' => '$user->hasRight("expensereport", "lire")',
 			'target' => '',
 			'user' => 2,
 		);
@@ -426,7 +425,7 @@ class modFraispro extends DolibarrModules
 			'langs' => 'fraispro@fraispro',
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("fraispro")',
-			'perms' => '1',
+			'perms' => '$user->hasRight("expensereport", "lire")',
 			'target' => '',
 			'user' => 2,
 		);
@@ -440,7 +439,7 @@ class modFraispro extends DolibarrModules
 			'langs' => 'fraispro@fraispro',
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("fraispro")',
-			'perms' => '1',
+			'perms' => '$user->hasRight("expensereport", "creer")',
 			'target' => '',
 			'user' => 2,
 		);
@@ -454,7 +453,7 @@ class modFraispro extends DolibarrModules
 			'langs' => 'fraispro@fraispro',
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("fraispro")',
-			'perms' => '1',
+			'perms' => '$user->hasRight("expensereport", "lire")',
 			'target' => '',
 			'user' => 2,
 		);
@@ -468,7 +467,7 @@ class modFraispro extends DolibarrModules
 			'langs' => 'fraispro@fraispro',
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("fraispro")',
-			'perms' => '1',
+			'perms' => '$user->hasRight("expensereport", "creer")',
 			'target' => '',
 			'user' => 2,
 		);
@@ -500,7 +499,7 @@ class modFraispro extends DolibarrModules
 			'langs' => 'fraispro@fraispro',
 			'position' => 1000 + $r,
 			'enabled' => 'isModEnabled("fraispro")',
-			'perms' => '1',
+			'perms' => '$user->hasRight("fraispro", "receipt", "read")',
 			'target' => '',
 			'user' => 2,
 		);
@@ -588,9 +587,18 @@ class modFraispro extends DolibarrModules
 	{
 		global $conf, $langs;
 
+		// Saturne ships separately: refuse one older than need_saturne_version, it lacks functions this module calls
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+		dol_include_once('/saturne/core/modules/modSaturne.class.php');
+		$saturneVersion = class_exists('modSaturne') ? (new modSaturne($this->db))->version : '';
+		if (versioncompare(explode('.', $saturneVersion), $this->need_saturne_version) < 0) {
+			$langs->load('admin');
+			$this->error = $langs->trans('activateModuleDependNotSatisfied', $this->name, 'modSaturne >= '.versiontostring($this->need_saturne_version).' ('.($saturneVersion ?: '-').')', $this->name);
+			return -1;
+		}
+
 		// Force activation of the core expense report module
 		if (empty($conf->expensereport->enabled)) {
-			require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 			activateModule('modExpenseReport');
 		}
 

@@ -37,6 +37,7 @@ if (!$res) {
 }
 
 require_once DOL_DOCUMENT_ROOT . '/core/class/html.form.class.php';
+dol_include_once('/fraispro/lib/fraispro.lib.php');
 dol_include_once('/fraispro/class/fraispro_receipt.class.php');
 if (isModEnabled('project')) {
     require_once DOL_DOCUMENT_ROOT . '/core/class/html.formprojet.class.php';
@@ -44,53 +45,27 @@ if (isModEnabled('project')) {
 
 global $conf, $db, $langs, $user;
 
-if (isset($_GET['test_bypass']) && !is_object($user)) {
-    $user = new User($db);
-    $user->fetch(1);
-}
-
 $action = GETPOST('action', 'alpha');
 
-// GLOBAL LOG
-$logFile = $conf->fraispro->dir_output . '/debug_global.log';
-file_put_contents($logFile, date('Y-m-d H:i:s') . " - URI: " . $_SERVER['REQUEST_URI'] . "\n", FILE_APPEND);
-file_put_contents($logFile, "ACTION VAR: " . $action . "\n", FILE_APPEND);
-file_put_contents($logFile, "GET: " . print_r($_GET, true) . "\n", FILE_APPEND);
-file_put_contents($logFile, "POST: " . print_r($_POST, true) . "\n", FILE_APPEND);
+// Security check
+if (!isModEnabled('fraispro') || !$user->hasRight('fraispro', 'receipt', 'read')) {
+    accessforbidden();
+}
+
+$permissiontoadd = $user->hasRight('fraispro', 'receipt', 'write');
 
 // --- ACTION HANDLING ---
 require_once DOL_DOCUMENT_ROOT . '/core/lib/files.lib.php';
 
-if ($action == 'add_photos') {
-    if (!empty($_FILES['userfile']['name'][0])) {
-        $count = count($_FILES['userfile']['name']);
-        for ($i = 0; $i < $count; $i++) {
-            if ($_FILES['userfile']['error'][$i] == 0) {
-                // create receipt
-                $receipt = new FraisproReceipt($db);
-                $receipt->fk_user_creat = $user->id;
-                $receipt->status = 0;
-                $res_create = $receipt->create($user);
-                if ($res_create > 0) {
-                    $receipt->validate($user);
-                    $destdir = $conf->fraispro->dir_output . '/' . dol_sanitizeFileName($receipt->ref);
-                    if (!dol_is_dir($destdir)) {
-                        dol_mkdir($destdir);
-                    }
-                    $filename = dol_sanitizeFileName($_FILES['userfile']['name'][$i]);
-                    dol_move_uploaded_file($_FILES['userfile']['tmp_name'][$i], $destdir . '/' . $filename, 1, 0, $_FILES['userfile']['error'][$i]);
-                }
-            }
-        }
-        setEventMessages('Photos ajoutées avec succès', null, 'mesgs');
-        header("Location: " . $_SERVER['PHP_SELF']);
-        exit;
-    }
-} elseif ($action == 'validate_receipt') {
+if ($action == 'validate_receipt') {
     $rowid = GETPOST('rowid', 'int');
     if ($rowid > 0) {
         $receipt = new FraisproReceipt($db);
         if ($receipt->fetch($rowid) > 0) {
+            if (!$receipt->isReachable($user, 'write')) {
+                accessforbidden();
+            }
+
             $description = GETPOST('description', 'restricthtml');
             $fk_project = GETPOST('fk_project', 'int');
             
@@ -112,50 +87,20 @@ if ($action == 'add_photos') {
             exit;
         }
     }
-} elseif ($action == 'add_audio' && !empty($_POST['module_name']) && !empty($_FILES['audio']['tmp_name'])) {
-    $saturneModule = GETPOST('module_name', 'alpha');
-    $saturneSubDir = GETPOST('sub_dir', 'alpha');
-    $audioModLower = dol_strtolower($saturneModule);
-
-    $uploadDir = !empty($conf->$audioModLower->dir_output)
-        ? $conf->$audioModLower->dir_output
-        : $conf->ecm->dir_output . '/' . $audioModLower;
-    if (!empty($saturneSubDir)) {
-        $uploadDir .= '/' . $saturneSubDir;
-    }
-
-    if (!dol_is_dir($uploadDir)) {
-        dol_mkdir($uploadDir);
-    }
-
-    $fileName = dol_print_date(dol_now(), 'dayhourlog') . '_audio.wav';
-    $destFile = $uploadDir . '/' . $fileName;
-    
-    dol_move_uploaded_file($_FILES['audio']['tmp_name'], $destFile, 1, 0, $_FILES['audio']['error']);
-    // No exit here, let view render so Saturne JS parses it
-} elseif ($action == 'delete_audio' && !empty($_POST['module_name'])) {
-    $saturneModule = GETPOST('module_name', 'alpha');
-    $saturneSubDir = GETPOST('sub_dir', 'alpha');
-    $audioFilename = GETPOST('filename', 'alpha');
-    $audioModLower = dol_strtolower($saturneModule);
-
-    $uploadDir = !empty($conf->$audioModLower->dir_output)
-        ? $conf->$audioModLower->dir_output
-        : $conf->ecm->dir_output . '/' . $audioModLower;
-    if (!empty($saturneSubDir)) {
-        $uploadDir .= '/' . $saturneSubDir;
-    }
-
-    $filePath = $uploadDir . '/' . basename($audioFilename);
-    if (!empty($audioFilename) && file_exists($filePath)) {
-        dol_delete_file($filePath);
-    }
+} elseif ($action == 'add_audio' || $action == 'delete_audio') {
+    fraisproCheckMediaBlockFolder($user);
+    dol_include_once('/saturne/lib/medias.lib.php');
+    require dol_buildpath('/saturne/core/tpl/actions/media_block_actions.tpl.php');
     // No exit here, let view render so Saturne JS parses it
 } elseif ($action == 'delete_receipt') {
     $rowid = GETPOST('rowid', 'int');
     if ($rowid > 0) {
         $receipt = new FraisproReceipt($db);
         if ($receipt->fetch($rowid) > 0) {
+            if (!$receipt->isDeletable($user)) {
+                accessforbidden();
+            }
+
             $res_delete = $receipt->delete($user);
             if ($res_delete > 0) {
                 setEventMessages($receipt->ref . ' - Supprimé', null, 'mesgs');
@@ -167,72 +112,20 @@ if ($action == 'add_photos') {
         }
     }
 } elseif ($action == 'uploadPhoto' || $action == 'upload_media') {
-    // Debug logging
-    $logFile = $conf->fraispro->dir_output . '/debug_upload.log';
-    if (!dol_is_dir($conf->fraispro->dir_output)) {
-        dol_mkdir($conf->fraispro->dir_output);
-    }
-    file_put_contents($logFile, date('Y-m-d H:i:s') . " - START upload_media\n", FILE_APPEND);
-    file_put_contents($logFile, "POST: " . print_r($_POST, true) . "\n", FILE_APPEND);
-    file_put_contents($logFile, "FILES: " . print_r($_FILES, true) . "\n", FILE_APPEND);
-
-
     // Handled by Saturne JS via AJAX (for photo cropper and media uploads)
-    $subDir = GETPOST('sub_dir', 'alpha');
-    if (empty($subDir)) {
-        $subDir = GETPOST('subdir', 'alpha'); // fallback
-    }
-    
-    file_put_contents($logFile, "SubDir: " . $subDir . "\n", FILE_APPEND);
-    
-    $uploadDir = $conf->fraispro->dir_output;
-    if (!empty($subDir)) {
-        $uploadDir .= '/' . $subDir;
-    }
-    
-    if (!dol_is_dir($uploadDir)) {
-        dol_mkdir($uploadDir);
-    }
-    file_put_contents($logFile, "UploadDir: " . $uploadDir . "\n", FILE_APPEND);
-    
-    $allowOverwrite = GETPOST('overwrite', 'int');
-    if ($allowOverwrite === '') {
-        $allowOverwrite = 1;
-    }
-    
-    $res = dol_add_file_process($uploadDir, $allowOverwrite, 1, 'userfile', '', null, '', 1);
-    
-    // Clear generic success messages generated by dol_add_file_process
-    if (isset($_SESSION['dol_events']['mesgs'])) {
-        $_SESSION['dol_events']['mesgs'] = array();
-    }
-    
-    file_put_contents($logFile, "Result dol_add_file_process: " . $res . "\n", FILE_APPEND);
-    if ($res > 0) {
+    $subDir = fraisproCheckMediaBlockFolder($user);
+
+    if (fraisproStoreReceiptFiles($subDir)) {
         if (strpos($subDir, 'tmp/fast_capture') === 0) {
             // Fast capture upload: return JSON. Our JS protects the DOM from being destroyed.
             print json_encode(['success' => true, 'fast_capture' => true]);
         } else {
             // Regular image edit: Return HTML for refreshGallery
-            $ref = $subDir;
-            $sanitizedRef = dol_escape_htmltag(dol_sanitizeFileName($ref));
-            $filename = is_array($_FILES['userfile']['name']) ? $_FILES['userfile']['name'][0] : $_FILES['userfile']['name'];
-            $thumbUrl = DOL_URL_ROOT . '/viewimage.php?modulepart=fraispro&entity=' . $conf->entity . '&file=' . urlencode(dol_sanitizeFileName($ref) . '/' . $filename); 
-            
-            // Get ALL images in directory to preserve gallery navigation
-            $urls = [];
-            $dir = $conf->fraispro->dir_output . '/' . dol_sanitizeFileName($ref);
-            if (dol_is_dir($dir)) {
-                $imageFiles = dol_dir_list($dir, 'files', 0, '\.(png|jpg|jpeg|gif|webp)$', '', 'date', SORT_DESC);
-                if (!empty($imageFiles)) {
-                    foreach ($imageFiles as $f) {
-                        $urls[] = DOL_URL_ROOT . '/document.php?modulepart=fraispro&entity=1&file=' . urlencode(dol_sanitizeFileName($ref) . '/' . $f['name']);
-                    }
-                }
-            }
-            if (empty($urls)) {
-                $urls[] = $thumbUrl;
-            }
+            $sanitizedRef = dol_escape_htmltag($subDir);
+
+            // Get ALL images in directory to preserve gallery navigation, the one just sent is the first
+            $urls = fraisproGetReceiptPhotoUrls($subDir);
+            $thumbUrl = $urls[0] ?? '';
             $urlsJson = json_encode($urls);
             
             $html = '<div id="gallery-' . $sanitizedRef . '" class="feed-image linked-medias" style="width: 120px; flex-shrink: 0;">';
@@ -252,7 +145,7 @@ if ($action == 'add_photos') {
 
 // --- PROCESS PENDING UPLOADS FROM SATURNE ---
 $fastCaptureDir = $conf->fraispro->dir_output . '/tmp/fast_capture_' . $user->id;
-if (dol_is_dir($fastCaptureDir)) {
+if ($permissiontoadd && dol_is_dir($fastCaptureDir)) {
     $files = dol_dir_list($fastCaptureDir, 'files');
     if (!empty($files)) {
         $addedCount = 0;
@@ -261,14 +154,19 @@ if (dol_is_dir($fastCaptureDir)) {
             $receipt = new FraisproReceipt($db);
             $receipt->fk_user_creat = $user->id;
             $receipt->status = 0;
-            if ($receipt->create($user) > 0) {
+            $receiptId = $receipt->create($user);
+            if ($receiptId > 0) {
                 // Generate definitive number immediately without validating (keeps status = 0 so it appears in feed)
+                $receipt->fetch($receiptId);
                 $num = $receipt->getNextNumRef();
                 if (!empty($num)) {
                     $receipt->ref = $num;
-                    $receipt->update($user);
+                    if ($receipt->update($user) <= 0) {
+                        // Another capture took this number: the photo stays under the provisional one
+                        $receipt->fetch($receiptId);
+                    }
                 }
-                
+
                 $destdir = $conf->fraispro->dir_output . '/' . dol_sanitizeFileName($receipt->ref);
                 if (!dol_is_dir($destdir)) dol_mkdir($destdir);
                 dol_move($fastCaptureDir . '/' . $file['name'], $destdir . '/' . $file['name']);
@@ -324,12 +222,14 @@ print '<div class="pwa-container" style="padding: 10px; max-width: 1000px; margi
 // --- TOP SECTION: QUICK UPLOAD ---
 dol_include_once('/saturne/lib/medias.lib.php');
 
-print '<div style="display: flex; align-items: center; gap: 15px; margin-bottom: 25px; padding: 10px 0;">';
-print '<div id="saturne-fast-capture" style="display:flex; gap:10px;">';
-print saturne_render_media_block('fraispro', 'tmp/fast_capture_' . $user->id, 'fast_', '', ['show_photo' => true, 'show_audio' => false, 'show_gallery' => false]);
-print '</div>';
-print '<div style="font-weight: 600; font-size: 16px; color: #1e293b;">Envoyez vos reçus !</div>';
-print '</div>';
+if ($permissiontoadd) {
+    print '<div style="display: flex; align-items: center; gap: 15px; margin-bottom: 25px; padding: 10px 0;">';
+    print '<div id="saturne-fast-capture" style="display:flex; gap:10px;">';
+    print saturne_render_media_block('fraispro', 'tmp/fast_capture_' . $user->id, 'fast_', '', ['show_photo' => true, 'show_audio' => false, 'show_gallery' => false]);
+    print '</div>';
+    print '<div style="font-weight: 600; font-size: 16px; color: #1e293b;">Envoyez vos reçus !</div>';
+    print '</div>';
+}
 
 // JS for Saturne
 print '<script>
@@ -425,12 +325,8 @@ if ($resql) {
                 $titleFileObj = null;
                 if (!empty($imageFiles)) {
                     $titleFileObj = $imageFiles[0];
-                    $thumbUrl = DOL_URL_ROOT . '/document.php?modulepart=fraispro&entity=1&file=' . urlencode(dol_sanitizeFileName($ref) . '/' . $titleFileObj['name']);
-                    
-                    $urls = [];
-                    foreach ($imageFiles as $f) {
-                        $urls[] = DOL_URL_ROOT . '/document.php?modulepart=fraispro&entity=1&file=' . urlencode(dol_sanitizeFileName($ref) . '/' . $f['name']);
-                    }
+                    $urls = fraisproGetReceiptPhotoUrls(dol_sanitizeFileName($ref));
+                    $thumbUrl = $urls[0];
                     $urlsJson = json_encode($urls);
                 } elseif (!empty($allFiles)) {
                     $titleFileObj = $allFiles[0];
@@ -477,6 +373,13 @@ if ($resql) {
             print '      <span style="color: #64748b; font-size: 12px; white-space: nowrap; flex-shrink: 0; padding-top: 2px;">' . dol_print_date($db->jdate($obj->date_creation, true), 'dayhour', 'tzuser') . '</span>';
             print '    </div>';
             
+            // Without the right to change a receipt, the feed only shows it
+            if (!$permissiontoadd) {
+                print '  </div>'; // end feed-content
+                print '</form>';
+                continue;
+            }
+
             print '    <textarea name="description" placeholder="Description..." class="flat" style="width: 100%; max-width: 100%; display: block; margin: 0; box-sizing: border-box; height: 70px; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; resize: none;"></textarea>';
             
             if (isModEnabled('project')) {
@@ -518,7 +421,7 @@ if ($resql) {
     } else {
         print '<div style="text-align: center; padding: 40px 20px; color: #94a3b8; background: #f8fafc; border-radius: 8px; border: 1px dashed #cbd5e1;">';
         print '  <i class="fa fa-camera" style="font-size: 40px; margin-bottom: 15px; color: #cbd5e1;"></i><br>';
-        print '  Prenez une photo pour commencer !';
+        print '  ' . ($permissiontoadd ? 'Prenez une photo pour commencer !' : 'Aucun reçu en attente.');
         print '</div>';
     }
 }
