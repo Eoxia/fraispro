@@ -218,11 +218,11 @@ function fraisproStoreReceiptFiles(string $folder): bool
 		return false;
 	}
 
-	// The type is read in the content of the file, the name comes from the browser
+	// The type is read in the content of the file, the name comes from the browser. A SVG is image/svg up to PHP 7.4, image/svg+xml after
 	$finfo = new finfo(FILEINFO_MIME_TYPE);
 	foreach ($names as $key => $name) {
 		$mimeType = empty($tmpNames[$key]) ? '' : (string) $finfo->file($tmpNames[$key]);
-		$isImage = strpos($mimeType, 'image/') === 0 && $mimeType !== 'image/svg+xml' && image_format_supported($name) >= 0;
+		$isImage = strpos($mimeType, 'image/') === 0 && strpos($mimeType, 'image/svg') !== 0 && image_format_supported($name) >= 0;
 		$isPdf = $mimeType === 'application/pdf' && preg_match('/\.pdf$/i', $name);
 		if (!$isImage && !$isPdf) {
 			return false;
