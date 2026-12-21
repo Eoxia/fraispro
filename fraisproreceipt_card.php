@@ -144,7 +144,8 @@ include DOL_DOCUMENT_ROOT.'/core/actions_fetchobject.inc.php'; // Must be 'inclu
 
 // A receipt being created is the one of the user
 $permissiontoread = empty($object->id) ? $user->hasRight('fraispro', 'receipt', 'read') : $object->isReachable($user);
-$permissiontoadd = empty($object->id) ? $user->hasRight('fraispro', 'receipt', 'write') : $object->isReachable($user, 'write'); // Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
+// A receipt sent to an expense report does not change any more
+$permissiontoadd = empty($object->id) ? $user->hasRight('fraispro', 'receipt', 'write') : ($object->isReachable($user, 'write') && !($object->fk_expensereport > 0)); // Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
 $permissiontodelete = !empty($object->id) && $object->isDeletable($user);
 $permissionnote = $permissiontoadd; // Used by the include of actions_setnotes.inc.php
 $permissiondellink = $permissiontoadd; // Used by the include of actions_dellink.inc.php

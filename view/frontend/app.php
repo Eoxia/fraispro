@@ -79,7 +79,7 @@ if ($action == 'validate_receipt') {
                 if (!GETPOST('ajax')) setEventMessages($receipt->error, $receipt->errors, 'errors');
             }
             if (GETPOST('ajax')) {
-                $displayRef = $receipt->ref ? $receipt->ref : '(PROV' . $receipt->rowid . ')';
+                $displayRef = $receipt->ref ? $receipt->ref : '(PROV' . $receipt->id . ')';
                 print json_encode(['success' => ($res_update > 0), 'ref' => $displayRef]);
                 exit;
             }

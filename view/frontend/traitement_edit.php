@@ -6,6 +6,7 @@
  * @var Conf $conf
  * @var DoliDB $db
  * @var Translate $langs
+ * @var User $user
  * @var FraisproReceipt $receipt	Receipt the user may change, loaded and checked by traitement.php
  */
 
@@ -37,7 +38,7 @@ print '<div class="traitement-right" style="flex: 1; min-width: 300px; backgroun
 
 print '<form id="form-traitement" method="POST" action="?action=save_traitement">';
 print '<input type="hidden" name="token" value="' . newToken() . '">';
-print '<input type="hidden" name="id" value="' . $receipt->rowid . '">';
+print '<input type="hidden" name="id" value="' . $receipt->id . '">';
 
 $langs->load('trips');
 require_once DOL_DOCUMENT_ROOT . '/core/class/html.form.class.php';
@@ -53,7 +54,10 @@ print '</div>';
 
 print '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">';
 print '  <div class="fraispro-type-select"><label>Type de frais</label><br>';
-$form->select_type_fees($receipt->fk_c_type_fees, 'fk_c_type_fees', 1);
+// select_type_fees() of the Form class posts the code of the type, the receipt keeps its id
+require_once DOL_DOCUMENT_ROOT . '/core/class/html.formexpensereport.class.php';
+$formexpensereport = new FormExpenseReport($db);
+print $formexpensereport->selectTypeExpenseReport($receipt->fk_c_type_fees > 0 ? (int) $receipt->fk_c_type_fees : -1, 'fk_c_type_fees', 1);
 print '  </div>';
 print '  <div><label>Projet</label><br>';
 require_once DOL_DOCUMENT_ROOT . '/projet/class/project.class.php';
@@ -91,6 +95,7 @@ print '</div>';
 
 // Lignes
 print '<div style="margin-bottom: 20px;">';
+print '  <div class="div-table-responsive-no-min">'; // Wider than a phone
 print '  <table class="noborder centpercent" id="table-lines">';
 print '    <tr class="liste_titre">';
 print '      <th>TVA %</th>';
@@ -102,18 +107,16 @@ print '      <th class="right">Montant TTC</th>';
 print '      <th width="30"></th>';
 print '    </tr>';
 // Fetch existing lines
-$sqlLines = "SELECT rowid, fk_c_type_fees, description, tva_tx, pu_ht, pu_ttc, qty, total_ht, total_ttc FROM " . MAIN_DB_PREFIX . "fraispro_receipt_det WHERE fk_fraispro_receipt = " . (int)$receipt->rowid;
+$sqlLines = "SELECT rowid, fk_c_type_fees, description, tva_tx, pu_ht, pu_ttc, qty, total_ht, total_ttc FROM " . MAIN_DB_PREFIX . "fraispro_receipt_det WHERE fk_fraispro_receipt = " . (int)$receipt->id;
 $resLines = $db->query($sqlLines);
 if ($resLines) {
     while ($line = $db->fetch_object($resLines)) {
         print '    <tr class="active-line" style="background: #fff;">';
         print '      <td>';
         print '        <select name="lines_tva[]" class="flat line-tva" style="width:70px;">';
-        print '          <option value="20" ' . ($line->tva_tx == 20 ? 'selected' : '') . '>20%</option>';
-        print '          <option value="10" ' . ($line->tva_tx == 10 ? 'selected' : '') . '>10%</option>';
-        print '          <option value="5.5" ' . ($line->tva_tx == 5.5 ? 'selected' : '') . '>5.5%</option>';
-        print '          <option value="2.1" ' . ($line->tva_tx == 2.1 ? 'selected' : '') . '>2.1%</option>';
-        print '          <option value="0" ' . ($line->tva_tx == 0 ? 'selected' : '') . '>0%</option>';
+        foreach (FraisproReceipt::VAT_RATES as $rate) {
+            print '          <option value="' . $rate . '" ' . ($line->tva_tx == $rate ? 'selected' : '') . '>' . $rate . '%</option>';
+        }
         print '        </select>';
         print '      </td>';
         print '      <td class="right"><input type="number" step="0.01" name="lines_pu_ht[]" value="' . ($line->pu_ht ? number_format($line->pu_ht, 2, '.', '') : '0.00') . '" class="flat line-pu-ht right" style="width:80px;"></td>';
@@ -130,11 +133,9 @@ if ($resLines) {
 print '    <tr id="line-template" style="display:none; background: #fff;">';
 print '      <td>';
 print '        <select name="lines_tva[]" class="flat line-tva" style="width:70px;">';
-print '          <option value="20">20%</option>';
-print '          <option value="10">10%</option>';
-print '          <option value="5.5">5.5%</option>';
-print '          <option value="2.1">2.1%</option>';
-print '          <option value="0">0%</option>';
+foreach (FraisproReceipt::VAT_RATES as $rate) {
+    print '          <option value="' . $rate . '">' . $rate . '%</option>';
+}
 print '        </select>';
 print '      </td>';
 print '      <td class="right"><input type="number" step="0.01" name="lines_pu_ht[]" class="flat line-pu-ht right" style="width:80px;"></td>';
@@ -145,21 +146,36 @@ print '      <td class="right"><input type="number" step="0.01" name="lines_ttc[
 print '      <td class="center"><a href="#" class="btn-delete-line" style="color:#ef4444;"><i class="fa fa-trash"></i></a></td>';
 print '    </tr>';
 print '  </table>';
+print '  </div>';
 print '  <button type="button" id="btn-add-line" class="button" style="margin-top:10px; background: #6366f1; color: white; border: none; padding: 6px 12px;"><i class="fa fa-plus"></i> AJOUTER</button>';
 print '</div>';
 
 // Destination
+$canSend = fraisproCanFillExpenseReportOf($user, (int) $receipt->fk_user_creat);
 print '<div style="border-top: 1px solid #e2e8f0; padding-top: 20px; margin-bottom: 20px;">';
-print '  <label><strong>Envoyer vers :</strong></label>';
-print '  <div style="display:flex; gap: 20px; margin-top: 10px;">';
-print '    <label><input type="radio" name="destination" value="ndf" checked> Note de frais</label>';
-print '    <label><input type="radio" name="destination" value="fourn"> Facture fournisseur</label>';
-print '  </div>';
+if ($canSend) {
+    $reports = [];
+    foreach ($receipt->getOpenExpenseReports() as $reportId => $report) {
+        $reports[$reportId] = $langs->trans('FraisproReportOfPeriod', $report['ref'], dol_print_date($report['start'], 'day'), dol_print_date($report['end'], 'day'));
+    }
+    print '  <label><strong>Envoyer vers :</strong></label>';
+    print '  <div style="display:flex; gap: 20px; margin-top: 10px; flex-wrap: wrap;">';
+    print '    <label><input type="radio" name="destination" value="ndf" checked> Note de frais</label>';
+    print '    <label class="opacitymedium"><input type="radio" name="destination" value="fourn" disabled> Facture fournisseur (' . $langs->trans('FraisproComingSoon') . ')</label>';
+    print '  </div>';
+    print '  <div style="margin-top: 10px;">';
+    print $form->selectarray('fk_expensereport', $reports, 0, $langs->transnoentitiesnoconv('FraisproReportOfReceiptMonth'), 0, 0, '', 0, 0, 0, '', 'centpercent');
+    print '  </div>';
+} else {
+    print '  <span class="opacitymedium">' . $langs->trans('FraisproNoRightToSend') . '</span>';
+}
 print '</div>';
 
 print '<div style="text-align: right;">';
 print '  <button type="submit" id="btn-save-draft" class="button" style="margin-right: 10px;"><i class="fa fa-save"></i> Enregistrer Brouillon</button>';
-print '  <button type="submit" class="button" style="background: #8b5cf6; color: white; border-color: #7c3aed; padding: 10px 20px; font-weight: bold;"><i class="fa fa-paper-plane"></i> VALIDER ET ENVOYER</button>';
+if ($canSend) {
+    print '  <button type="submit" id="btn-send" name="send" value="1" class="button" style="background: #8b5cf6; color: white; border-color: #7c3aed; padding: 10px 20px; font-weight: bold;"><i class="fa fa-paper-plane"></i> VALIDER ET ENVOYER</button>';
+}
 print '</div>';
 
 print '</form>';
@@ -282,6 +298,13 @@ print '        }';
 print '      });';
 print '    }, 1000);';
 print '  }';
+print '  let isSubmitted = false;';
+print '  $("#form-traitement").on("submit", function(e) {';
+print '    if (isSubmitted) { e.preventDefault(); return; }'; // A double click would post the form twice
+print '    isSubmitted = true;';
+print '    clearTimeout(saveTimer);';
+print '  });';
+print '  $(window).on("pageshow", function() { isSubmitted = false; });'; // Back button of the browser
 print '  $("#form-traitement").on("input change", "input, select, textarea", function(e) {';
 print '    let $target = $(this);';
 print '    let alreadyTracking = false;';

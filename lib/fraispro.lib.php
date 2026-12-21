@@ -301,6 +301,42 @@ function fraisproGetInvoiceSqlFilter(User $user): string
 }
 
 /**
+ * Tell if the user may add lines to the expense reports of an author. Same rule as the card of an expense report: for
+ * oneself and the users below, or for everybody with the advanced right
+ *
+ * @param	User	$user		User asking
+ * @param	int		$authorId	Id of the user the expense reports are for
+ * @return	bool				True if the user may
+ */
+function fraisproCanFillExpenseReportOf(User $user, int $authorId): bool
+{
+	if (!isModEnabled('expensereport')) {
+		return false;
+	}
+	if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && $user->hasRight('expensereport', 'writeall_advance')) {
+		return true;
+	}
+
+	return $user->hasRight('expensereport', 'creer') && in_array($authorId, array_map('intval', $user->getAllChildIds(1)), true);
+}
+
+/**
+ * Get the link to an expense report, with its reference
+ *
+ * @param	int		$reportId	Id of the expense report
+ * @return	string				HTML link, empty when the expense report does not exist
+ */
+function fraisproGetExpenseReportLink(int $reportId): string
+{
+	global $db;
+
+	require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
+	$report = new ExpenseReport($db);
+
+	return $report->fetch($reportId) > 0 ? $report->getNomUrl(1, '', 0, 0, '', 1) : '';
+}
+
+/**
  * Tell if the user reaches the expense report of a line
  *
  * @param	User	$user		User asking
