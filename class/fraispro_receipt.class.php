@@ -623,8 +623,44 @@ class FraisproReceipt extends CommonObject
 	 */
 	public function delete(User $user, $notrigger = 0)
 	{
-		return $this->deleteCommon($user, $notrigger);
-		//return $this->deleteCommon($user, $notrigger, 1);
+		$result = $this->deleteCommon($user, $notrigger);
+		if ($result > 0) {
+			$this->deleteFiles();
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Delete the files of the receipt: its number goes to the next one, that would show them. The core looks for them
+	 * under the name of the object, the module keeps them under its own one
+	 *
+	 * @return void
+	 */
+	private function deleteFiles(): void
+	{
+		global $conf;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
+		$folder = dol_sanitizeFileName($this->ref);
+		if (trim($folder, '. ') === '') {
+			return;
+		}
+
+		// The photos, then the files of the Documents tab
+		foreach (array($folder, 'fraisproreceipt/'.$folder) as $path) {
+			// Not recursive: the reference can be typed, and be the name of a folder holding the ones of other receipts
+			foreach (array($path.'/thumbs', $path) as $directory) {
+				$directory = $conf->fraispro->dir_output.'/'.$directory;
+				foreach (dol_dir_list($directory, 'files') as $file) {
+					dol_delete_file($file['fullname'], 1, 1);
+				}
+				if (dol_is_dir($directory)) {
+					dol_delete_dir($directory, 1);
+				}
+			}
+		}
 	}
 
 	/**
@@ -1184,16 +1220,9 @@ class FraisproReceipt extends CommonObject
 	{
 		$this->lines = array();
 
-		$objectline = new FraisproReceiptLine($this->db);
-		$result = $objectline->fetchAll('ASC', 'position', 0, 0, '(fk_fraispro_receipt:=:'.((int) $this->id).')');
+		$result = $this->fetchLines();
 
-		if (is_numeric($result)) {
-			$this->setErrorsFromObject($objectline);
-			return $result;
-		} else {
-			$this->lines = $result;
-			return $this->lines;
-		}
+		return $result < 0 ? $result : $this->lines;
 	}
 
 	/**
@@ -1411,6 +1440,25 @@ class FraisproReceiptLine extends CommonObjectLine
 	public $element = 'fraispro_receipt_line';
 	public $parent_element = 'fraispro_receipt';
 	public $fk_parent_attribute = 'fk_fraispro_receipt';
+
+	/**
+	 * Columns read by the core when it loads the lines of a receipt
+	 */
+	public $fields = array(
+		'rowid' => array('type' => 'integer', 'label' => 'TechnicalID', 'enabled' => 1, 'position' => 1, 'notnull' => 1, 'visible' => 0),
+		'fk_fraispro_receipt' => array('type' => 'integer', 'label' => 'FraisproReceipt', 'enabled' => 1, 'position' => 5, 'notnull' => 1, 'visible' => 0),
+		'fk_c_type_fees' => array('type' => 'integer', 'label' => 'Type', 'enabled' => 1, 'position' => 10, 'notnull' => -1, 'visible' => 1),
+		'date' => array('type' => 'date', 'label' => 'Date', 'enabled' => 1, 'position' => 20, 'notnull' => -1, 'visible' => 1),
+		'comments' => array('type' => 'text', 'label' => 'Description', 'enabled' => 1, 'position' => 30, 'notnull' => 1, 'visible' => 1),
+		'qty' => array('type' => 'real', 'label' => 'Qty', 'enabled' => 1, 'position' => 40, 'notnull' => 1, 'visible' => 1),
+		'tva_tx' => array('type' => 'double(7,4)', 'label' => 'VATRate', 'enabled' => 1, 'position' => 50, 'notnull' => -1, 'visible' => 1),
+		'pu_ht' => array('type' => 'double(24,8)', 'label' => 'PriceUHT', 'enabled' => 1, 'position' => 60, 'notnull' => -1, 'visible' => 1),
+		'pu_ttc' => array('type' => 'double(24,8)', 'label' => 'PriceUTTC', 'enabled' => 1, 'position' => 70, 'notnull' => -1, 'visible' => 1),
+		'subprice' => array('type' => 'double(24,8)', 'label' => 'PriceUHT', 'enabled' => 1, 'position' => 80, 'notnull' => 1, 'visible' => 0),
+		'total_ht' => array('type' => 'double(24,8)', 'label' => 'TotalHT', 'enabled' => 1, 'position' => 90, 'notnull' => 1, 'visible' => 1),
+		'total_tva' => array('type' => 'double(24,8)', 'label' => 'TotalVAT', 'enabled' => 1, 'position' => 100, 'notnull' => 1, 'visible' => 1),
+		'total_ttc' => array('type' => 'double(24,8)', 'label' => 'TotalTTC', 'enabled' => 1, 'position' => 110, 'notnull' => 1, 'visible' => 1),
+	);
 	
 	public $rowid;
 	public $fk_fraispro_receipt;
