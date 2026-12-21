@@ -58,6 +58,7 @@ Description : on photographie son reçu, on complète les montants, et le reçu 
 
 ## Comparaison des versions [23.0.0](https://github.com/Eoxia/fraispro/compare/23.0.0...23.1.0) et 23.1.0
 
+* [#68] [Reçus] fix: reconnaître un SVG quelle que soit la version de PHP [`58db0c03`](https://github.com/Eoxia/fraispro/commit/58db0c03)
 * [#66] [Accueil] fix: page d'accueil vide, reçus à traiter et dernières notes de frais [`042e1593`](https://github.com/Eoxia/fraispro/commit/042e1593)
 * [#64] [Reçus] fix: totaux des lignes arrondis au centime [`e1a627e3`](https://github.com/Eoxia/fraispro/commit/e1a627e3)
 * [#64] [Reçus] fix: lignes non lues sur la fiche, photos gardées après suppression [`7a2e6847`](https://github.com/Eoxia/fraispro/commit/7a2e6847)
