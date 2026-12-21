@@ -14,6 +14,10 @@ FraisproRightReceiptReadAll = Étendre ces droits aux reçus de tous les utilisa
 
 # Index page
 FraisproArea = Accueil Fraispro
+FraisproOpenApp = Ouvrir l'application
+FraisproPendingReceipts = Reçus à traiter
+FraisproNoPendingReceipt = Aucun reçu en attente
+FraisproLatestExpenseReports = Dernières notes de frais modifiées
 
 # Menus
 NoteDeFrais = Notes de frais
