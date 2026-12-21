@@ -1,5 +1,6 @@
 <?php
 /* Copyright (C) ---Replace with your own copyright and developer email---
+ * Copyright (C) 2025       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,38 +17,38 @@
  */
 
 /**
- * \file    htdocs/modulebuilder/template/lib/fraispro_fraispro.lib.php
+ * \file    htdocs/modulebuilder/template/lib/fraispro_fraisproreceipt.lib.php
  * \ingroup fraispro
- * \brief   Library files with common functions for Fraispro
+ * \brief   Library files with common functions for FraisproReceipt
  */
 
 /**
- * Prepare array of tabs for Fraispro
+ * Prepare array of tabs for FraisproReceipt
  *
- * @param	Fraispro	$object					Fraispro
+ * @param	FraisproReceipt	$object					FraisproReceipt
  * @return 	array<array{string,string,string}>	Array of tabs
  */
-function fraisproPrepareHead($object)
+function fraisproreceiptPrepareHead($object)
 {
 	global $db, $langs, $conf;
 
 	$langs->load("fraispro@fraispro");
 
-	$showtabofpagecontact = 1;
-	$showtabofpagenote = 1;
+	$showtabofpagecontact = getDolGlobalInt('MAIN_MYMODULE_SHOW_PAGE_OF_CONTACT');
+	$showtabofpagenote = getDolGlobalInt('MAIN_MYMODULE_SHOW_PAGE_OF_NOTE');
 	$showtabofpagedocument = 1;
 	$showtabofpageagenda = 1;
 
 	$h = 0;
 	$head = array();
 
-	$head[$h][0] = dol_buildpath("/fraispro/fraispro_card.php", 1).'?id='.$object->id;
-	$head[$h][1] = $langs->trans("Fraispro");
+	$head[$h][0] = dolBuildUrl(dol_buildpath("/fraispro/fraisproreceipt_card.php", 1), ['id' => $object->id]);
+	$head[$h][1] = $langs->trans("FraisproReceipt");
 	$head[$h][2] = 'card';
 	$h++;
 
 	if ($showtabofpagecontact) {
-		$head[$h][0] = dol_buildpath("/fraispro/fraispro_contact.php", 1).'?id='.$object->id;
+		$head[$h][0] = dolBuildUrl(dol_buildpath("/fraispro/fraisproreceipt_contact.php", 1), ['id' => $object->id]);
 		$head[$h][1] = $langs->trans("Contacts");
 		$head[$h][2] = 'contact';
 		$h++;
@@ -62,7 +63,7 @@ function fraisproPrepareHead($object)
 			if (!empty($object->note_public)) {
 				$nbNote++;
 			}
-			$head[$h][0] = dol_buildpath('/fraispro/fraispro_note.php', 1).'?id='.$object->id;
+			$head[$h][0] = dolBuildUrl(dol_buildpath('/fraispro/fraisproreceipt_note.php', 1), ['id' => $object->id]);
 			$head[$h][1] = $langs->trans('Notes');
 			if ($nbNote > 0) {
 				$head[$h][1] .= (!getDolGlobalInt('MAIN_OPTIMIZEFORTEXTBROWSER') ? '<span class="badge marginleftonlyshort">'.$nbNote.'</span>' : '');
@@ -75,10 +76,10 @@ function fraisproPrepareHead($object)
 	if ($showtabofpagedocument) {
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 		require_once DOL_DOCUMENT_ROOT.'/core/class/link.class.php';
-		$upload_dir = $conf->fraispro->dir_output."/Fraispro/".dol_sanitizeFileName($object->ref);
+		$upload_dir = $conf->fraispro->dir_output."/fraisproreceipt/".dol_sanitizeFileName($object->ref);
 		$nbFiles = count(dol_dir_list($upload_dir, 'files', 0, '', '(\.meta|_preview.*\.png)$'));
 		$nbLinks = Link::count($db, $object->element, $object->id);
-		$head[$h][0] = dol_buildpath("/fraispro/fraispro_document.php", 1).'?id='.$object->id;
+		$head[$h][0] = dolBuildUrl(dol_buildpath("/fraispro/fraisproreceipt_document.php", 1), ['id' => $object->id]);
 		$head[$h][1] = $langs->trans('Documents');
 		if (($nbFiles + $nbLinks) > 0) {
 			$head[$h][1] .= '<span class="badge marginleftonlyshort">'.($nbFiles + $nbLinks).'</span>';
@@ -88,7 +89,7 @@ function fraisproPrepareHead($object)
 	}
 
 	if ($showtabofpageagenda) {
-		$head[$h][0] = dol_buildpath("/fraispro/fraispro_agenda.php", 1).'?id='.$object->id;
+		$head[$h][0] = dolBuildUrl(dol_buildpath("/fraispro/fraisproreceipt_agenda.php", 1), ['id' => $object->id]);
 		$head[$h][1] = $langs->trans("Events");
 		$head[$h][2] = 'agenda';
 		$h++;
@@ -102,9 +103,9 @@ function fraisproPrepareHead($object)
 	//$this->tabs = array(
 	//	'entity:-tabname:Title:@fraispro:/fraispro/mypage.php?id=__ID__'
 	//); // to remove a tab
-	complete_head_from_modules($conf, $langs, $object, $head, $h, 'fraispro@fraispro');
+	complete_head_from_modules($conf, $langs, $object, $head, $h, 'fraisproreceipt@fraispro');
 
-	complete_head_from_modules($conf, $langs, $object, $head, $h, 'fraispro@fraispro', 'remove');
+	complete_head_from_modules($conf, $langs, $object, $head, $h, 'fraisproreceipt@fraispro', 'remove');
 
 	return $head;
 }

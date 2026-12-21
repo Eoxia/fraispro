@@ -19,4 +19,10 @@
 # Other
 *.back
 /.editorconfig
-/.gitattributes
+
+scratch/
+# PHPStan cache
+/.github/tmp/phpstan
+# Node.js dependencies
+/node_modules
+/package-lock.json

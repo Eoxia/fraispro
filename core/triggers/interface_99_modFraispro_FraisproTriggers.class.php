@@ -52,6 +52,26 @@ class InterfaceFraisproTriggers extends DolibarrTriggers
 	}
 
 	/**
+	 * Give back the receipts of a deleted expense report: they are to process again
+	 *
+	 * @param string 		$action 	Event action code
+	 * @param CommonObject 	$object 	Expense report
+	 * @param User 			$user 		Object user
+	 * @param Translate 	$langs 		Object langs
+	 * @param Conf 			$conf 		Object conf
+	 * @return int              		Return integer <0 if KO, >0 if OK
+	 */
+	public function expenseReportDelete($action, $object, User $user, Translate $langs, Conf $conf)
+	{
+		if (!$this->db->query("UPDATE ".$this->db->prefix()."fraispro_receipt SET fk_expensereport = NULL WHERE fk_expensereport = ".((int) $object->id))) {
+			$this->errors[] = $this->db->lasterror();
+			return -1;
+		}
+
+		return 1;
+	}
+
+	/**
 	 * Function called when a Dolibarr business event is done.
 	 * All functions "runTrigger" are triggered if the file is inside the directory core/triggers
 	 *
