@@ -1,6 +1,6 @@
 <?php
 /* Copyright (C) 2007-2017  Laurent Destailleur     <eldy@users.sourceforge.net>
- * Copyright (C) 2024       FrÃ©dÃ©ric France         <frederic.france@free.fr>
+ * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) ---Replace with your own copyright and developer email---
  *
  * This program is free software; you can redistribute it and/or modify
@@ -18,9 +18,9 @@
  */
 
 /**
- *  \file       htdocs/modulebuilder/template/fraispro_note.php
+ *  \file       htdocs/modulebuilder/template/fraisproreceipt_note.php
  *  \ingroup    fraispro
- *  \brief      Tab for notes on Fraispro
+ *  \brief      Tab for notes on FraisproReceipt
  */
 
 
@@ -49,7 +49,7 @@
 $res = 0;
 // Try main.inc.php into web root known defined into CONTEXT_DOCUMENT_ROOT (not always defined)
 if (!$res && !empty($_SERVER["CONTEXT_DOCUMENT_ROOT"])) {
-	$res = @include $_SERVER["CONTEXT_DOCUMENT_ROOT"]."/main.inc.php";
+	$res = @include str_replace("..", "", $_SERVER["CONTEXT_DOCUMENT_ROOT"])."/main.inc.php";
 }
 // Try main.inc.php into web root detected using web root calculated from SCRIPT_FILENAME
 $tmp = empty($_SERVER['SCRIPT_FILENAME']) ? '' : $_SERVER['SCRIPT_FILENAME'];
@@ -79,17 +79,16 @@ if (!$res && file_exists("../../../main.inc.php")) {
 if (!$res) {
 	die("Include of main fails");
 }
-
-dol_include_once('/fraispro/class/fraispro.class.php');
-dol_include_once('/fraispro/lib/fraispro_fraispro.lib.php');
-
 /**
+ * The main.inc.php has been included so the following variable are now defined:
  * @var Conf $conf
  * @var DoliDB $db
  * @var HookManager $hookmanager
  * @var Translate $langs
  * @var User $user
  */
+dol_include_once('/fraispro/class/fraispro_receipt.class.php');
+dol_include_once('/fraispro/lib/fraispro_fraisproreceipt.lib.php');
 
 // Load translation files required by the page
 $langs->loadLangs(array("fraispro@fraispro", "companies"));
@@ -102,7 +101,7 @@ $cancel     = GETPOST('cancel');
 $backtopage = GETPOST('backtopage', 'alpha');
 
 // Initialize a technical objects
-$object = new Fraispro($db);
+$object = new FraisproReceipt($db);
 $extrafields = new ExtraFields($db);
 $diroutputmassaction = $conf->fraispro->dir_output.'/temp/massgeneration/'.$user->id;
 $hookmanager->initHooks(array($object->element.'note', 'globalcard')); // Note that conf->hooks_modules contains array
@@ -116,18 +115,9 @@ if ($id > 0 || !empty($ref)) {
 }
 
 
-// There is several ways to check permission.
-// Set $enablepermissioncheck to 1 to enable a minimum low level of checks
-$enablepermissioncheck = getDolGlobalInt('FRAISPRO_ENABLE_PERMISSION_CHECK');
-if ($enablepermissioncheck) {
-	$permissiontoread = $user->hasRight('fraispro', 'Fraispro', 'read');
-	$permissiontoadd = $user->hasRight('fraispro', 'Fraispro', 'write');
-	$permissionnote = $user->hasRight('fraispro', 'Fraispro', 'write'); // Used by the include of actions_setnotes.inc.php
-} else {
-	$permissiontoread = 1;
-	$permissiontoadd = 1;
-	$permissionnote = 1;
-}
+$permissiontoread = !empty($object->id) && $object->isReachable($user);
+$permissiontoadd = !empty($object->id) && $object->isReachable($user, 'write');
+$permissionnote = $permissiontoadd; // Used by the include of actions_setnotes.inc.php
 
 // Security check (enable the most restrictive one)
 //if ($user->socid > 0) accessforbidden();
@@ -162,7 +152,7 @@ if (empty($reshook)) {
 
 $form = new Form($db);
 
-$title = $langs->trans('Fraispro').' - '.$langs->trans("Notes");
+$title = $langs->trans('FraisproReceipt').' - '.$langs->trans("Notes");
 //$title = $object->ref." - ".$langs->trans("Notes");
 $help_url = '';
 //$help_url='EN:Customers_Orders|FR:Commandes_Clients|ES:Pedidos de clientes';
@@ -172,13 +162,13 @@ llxHeader('', $title, $help_url, '', 0, 0, '', '', '', 'mod-fraispro page-card_n
 if ($id > 0 || !empty($ref)) {
 	$object->fetch_thirdparty();
 
-	$head = fraisproPrepareHead($object);
+	$head = fraisproreceiptPrepareHead($object);
 
-	print dol_get_fiche_head($head, 'note', $langs->trans("Fraispro"), -1, $object->picto);
+	print dol_get_fiche_head($head, 'note', $langs->trans("FraisproReceipt"), -1, $object->picto);
 
 	// Object card
 	// ------------------------------------------------------------
-	$linkback = '<a href="'.dol_buildpath('/fraispro/fraispro_list.php', 1).'?restore_lastsearch_values=1'.(!empty($socid) ? '&socid='.$socid : '').'">'.$langs->trans("BackToList").'</a>';
+	$linkback = '<a href="'.dol_buildpath('/fraispro/fraisproreceipt_list.php', 1).'?restore_lastsearch_values=1'.(!empty($socid) ? '&socid='.$socid : '').'">'.$langs->trans("BackToList").'</a>';
 
 	$morehtmlref = '<div class="refidno">';
 	/*
@@ -194,7 +184,7 @@ if ($id > 0 || !empty($ref)) {
 	 if ($permissiontoadd)
 	 {
 	 if ($action != 'classify')
-	 //$morehtmlref.='<a class="editfielda" href="' . $_SERVER['PHP_SELF'] . '?action=classify&token='.newToken().'&id=' . $object->id . '">' . img_edit($langs->transnoentitiesnoconv('SetProject')) . '</a> : ';
+	 //$morehtmlref.='<a class="editfielda" href="' . dolBuildUrl($_SERVER['PHP_SELF'], ['action' => 'classify', 'id' => $object->id], true) . '">' . img_edit($langs->transnoentitiesnoconv('SetProject')) . '</a> : ';
 	 $morehtmlref.=' : ';
 	 if ($action == 'classify') {
 	 //$morehtmlref.=$form->form_project($_SERVER['PHP_SELF'] . '?id=' . $object->id, $object->socid, $object->fk_project, 'projectid', 0, 0, 1, 1);

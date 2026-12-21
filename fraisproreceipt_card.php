@@ -1,6 +1,6 @@
 <?php
 /* Copyright (C) 2017       Laurent Destailleur     <eldy@users.sourceforge.net>
- * Copyright (C) 2024-2025  FrÃ©dÃ©ric France         <frederic.france@free.fr>
+ * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
  * Copyright (C) ---Replace with your own copyright and developer email---
  *
  * This program is free software; you can redistribute it and/or modify
@@ -18,9 +18,9 @@
  */
 
 /**
- *    \file       htdocs/modulebuilder/template/fraispro_card.php
+ *    \file       htdocs/modulebuilder/template/fraisproreceipt_card.php
  *    \ingroup    fraispro
- *    \brief      Page to create/edit/view Fraispro
+ *    \brief      Page to create/edit/view fraisproreceipt
  */
 
 
@@ -50,7 +50,7 @@
 $res = 0;
 // Try main.inc.php into web root known defined into CONTEXT_DOCUMENT_ROOT (not always defined)
 if (!$res && !empty($_SERVER["CONTEXT_DOCUMENT_ROOT"])) {
-	$res = @include $_SERVER["CONTEXT_DOCUMENT_ROOT"]."/main.inc.php";
+	$res = @include str_replace("..", "", $_SERVER["CONTEXT_DOCUMENT_ROOT"])."/main.inc.php";
 }
 // Try main.inc.php into web root detected using web root calculated from SCRIPT_FILENAME
 $tmp = empty($_SERVER['SCRIPT_FILENAME']) ? '' : $_SERVER['SCRIPT_FILENAME'];
@@ -80,21 +80,20 @@ if (!$res && file_exists("../../../main.inc.php")) {
 if (!$res) {
 	die("Include of main fails");
 }
-
-require_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
-require_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
-require_once DOL_DOCUMENT_ROOT.'/core/class/html.formprojet.class.php';
-dol_include_once('/fraispro/class/fraispro.class.php');
-dol_include_once('/fraispro/lib/fraispro_fraispro.lib.php');
-
 /**
+ * The main.inc.php has been included so the following variable are now defined:
  * @var Conf $conf
  * @var DoliDB $db
  * @var HookManager $hookmanager
- * @var Societe $mysoc
  * @var Translate $langs
  * @var User $user
+ * @var Societe $mysoc
  */
+include_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
+include_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
+include_once DOL_DOCUMENT_ROOT.'/core/class/html.formprojet.class.php';
+dol_include_once('/fraispro/class/fraispro_receipt.class.php');
+dol_include_once('/fraispro/lib/fraispro_fraisproreceipt.lib.php');
 
 // Load translation files required by the page
 $langs->loadLangs(array("fraispro@fraispro", "other"));
@@ -103,18 +102,19 @@ $langs->loadLangs(array("fraispro@fraispro", "other"));
 $id = GETPOSTINT('id');
 $ref = GETPOST('ref', 'alpha');
 $lineid   = GETPOSTINT('lineid');
+//$socid = GETPOSTINT('socid');
 
 $action = GETPOST('action', 'aZ09');
 $confirm = GETPOST('confirm', 'alpha');
 $cancel = GETPOST('cancel');
-$contextpage = GETPOST('contextpage', 'aZ') ? GETPOST('contextpage', 'aZ') : str_replace('_', '', basename(dirname(__FILE__)).basename(__FILE__, '.php')); // To manage different context of search
+$contextpage = GETPOST('contextpage', 'aZ') ? GETPOST('contextpage', 'aZ') : getDolDefaultContextPage(__FILE__); // To manage different context of search
 $backtopage = GETPOST('backtopage', 'alpha');					// if not set, a default page will be used
 $backtopageforcancel = GETPOST('backtopageforcancel', 'alpha');	// if not set, $backtopage will be used
 $optioncss = GETPOST('optioncss', 'aZ'); // Option for the css output (always '' except when 'print')
 $dol_openinpopup = GETPOST('dol_openinpopup', 'aZ09');
 
 // Initialize a technical objects
-$object = new Fraispro($db);
+$object = new FraisproReceipt($db);
 $extrafields = new ExtraFields($db);
 $diroutputmassaction = $conf->fraispro->dir_output.'/temp/massgeneration/'.$user->id;
 $hookmanager->initHooks(array($object->element.'card', 'globalcard')); // Note that conf->hooks_modules contains array
@@ -142,26 +142,17 @@ if (empty($action) && empty($id) && empty($ref)) {
 // Load object
 include DOL_DOCUMENT_ROOT.'/core/actions_fetchobject.inc.php'; // Must be 'include', not 'include_once'.
 
-// There is several ways to check permission.
-// Set $enablepermissioncheck to 1 to enable a minimum low level of checks
-$enablepermissioncheck = getDolGlobalInt('FRAISPRO_ENABLE_PERMISSION_CHECK');
-if ($enablepermissioncheck) {
-	$permissiontoread = $user->hasRight('fraispro', 'Fraispro', 'read');
-	$permissiontoadd = $user->hasRight('fraispro', 'Fraispro', 'write'); // Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
-	$permissiontodelete = $user->hasRight('fraispro', 'Fraispro', 'delete') || ($permissiontoadd && isset($object->status) && $object->status == $object::STATUS_DRAFT);
-	$permissionnote = $user->hasRight('fraispro', 'Fraispro', 'write'); // Used by the include of actions_setnotes.inc.php
-	$permissiondellink = $user->hasRight('fraispro', 'Fraispro', 'write'); // Used by the include of actions_dellink.inc.php
-} else {
-	$permissiontoread = 1;
-	$permissiontoadd = 1; // Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
-	$permissiontodelete = 1;
-	$permissionnote = 1;
-	$permissiondellink = 1;
-}
+// A receipt being created is the one of the user
+$permissiontoread = empty($object->id) ? $user->hasRight('fraispro', 'receipt', 'read') : $object->isReachable($user);
+// A receipt sent to an expense report does not change any more
+$permissiontoadd = empty($object->id) ? $user->hasRight('fraispro', 'receipt', 'write') : ($object->isReachable($user, 'write') && !($object->fk_expensereport > 0)); // Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
+$permissiontodelete = !empty($object->id) && $object->isDeletable($user);
+$permissionnote = $permissiontoadd; // Used by the include of actions_setnotes.inc.php
+$permissiondellink = $permissiontoadd; // Used by the include of actions_dellink.inc.php
 
-$upload_dir = $conf->fraispro->multidir_output[isset($object->entity) ? $object->entity : 1].'/Fraispro';
+$upload_dir = $conf->fraispro->multidir_output[isset($object->entity) ? $object->entity : 1].'/fraisproreceipt';
 
-// Security check (enable the most restrictive one)
+// Security check (enable at least one, the most restrictive one)
 //if ($user->socid > 0) accessforbidden();
 //if ($user->socid > 0) $socid = $user->socid;
 //$isdraft = (isset($object->status) && ($object->status == $object::STATUS_DRAFT) ? 1 : 0);
@@ -187,21 +178,57 @@ if ($reshook < 0) {
 }
 
 if (empty($reshook)) {
-	$backurlforlist = dol_buildpath('/fraispro/fraispro_list.php', 1);
+	$backurlforlist = dol_buildpath('/fraispro/fraisproreceipt_list.php', 1);
 
 	if (empty($backtopage) || ($cancel && empty($id))) {
 		if (empty($backtopage) || ($cancel && strpos($backtopage, '__ID__'))) {
 			if (empty($id) && (($action != 'add' && $action != 'create') || $cancel)) {
 				$backtopage = $backurlforlist;
 			} else {
-				$backtopage = dol_buildpath('/fraispro/fraispro_card.php', 1).'?id='.((!empty($id) && $id > 0) ? $id : '__ID__');
+				$backtopage = dol_buildpath('/fraispro/fraisproreceipt_card.php', 1).'?id='.((!empty($id) && $id > 0) ? $id : '__ID__');
 			}
 		}
 	}
 
-	$triggermodname = 'FRAISPRO_MYOBJECT_MODIFY'; // Name of trigger action code to execute when we modify record
+	$triggermodname = $object->TRIGGER_PREFIX.'_MODIFY'; // Name of trigger action code to execute when we modify record. Used in actions_addupdatedelete.inc.php
 
 	// Actions cancel, add, update, update_extras, confirm_validate, confirm_delete, confirm_deleteline, confirm_clone, confirm_close, confirm_setdraft, confirm_reopen
+
+    // Addline intercept
+	if ($action == 'addline' && $permissiontoadd) {
+		$error = 0;
+		$fk_c_type_fees = GETPOSTINT('fk_c_type_fees');
+		$date = dol_mktime(12, 0, 0, GETPOSTINT('datemonth'), GETPOSTINT('dateday'), GETPOSTINT('dateyear'));
+		$comments = GETPOST('comments', 'restricthtml');
+		$vatrate = price2num(preg_replace('/\s*\(.*\)/', '', GETPOST('tva_tx', 'alpha'))); // A rate may come with its code: 10 (CODE)
+		$pu_ttc = GETPOST('pu_ttc', 'alpha');
+		$qty = GETPOST('qty', 'alpha');
+		if (empty($qty)) $qty = 1;
+		if (empty($fk_c_type_fees) || $fk_c_type_fees <= 0) {
+			setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("Type")), null, 'errors');
+			$error++;
+			$action = 'create';
+		}
+		if (!$error) {
+			$res = $object->addline($qty, $pu_ttc, $fk_c_type_fees, $vatrate, $date, $comments, 0);
+			if ($res > 0) {
+				header("Location: " . $_SERVER["PHP_SELF"] . "?id=" . $object->id);
+				exit;
+			} else {
+				setEventMessages($object->error, $object->errors, 'errors');
+			}
+		}
+	}
+	
+	// Deleteline intercept
+	if ($action == 'confirm_deleteline' && $confirm == 'yes' && $permissiontoadd) {
+		if ($object->deleteLine($user, $lineid) > 0) {
+			$object->update_price(0, 'auto');
+			header("Location: " . $_SERVER["PHP_SELF"] . "?id=" . $object->id);
+			exit;
+		}
+	}
+
 	include DOL_DOCUMENT_ROOT.'/core/actions_addupdatedelete.inc.php';
 
 	// Actions when linking object each other
@@ -216,20 +243,22 @@ if (empty($reshook)) {
 	// Action to build doc
 	include DOL_DOCUMENT_ROOT.'/core/actions_builddoc.inc.php';
 
+	// Other special actions
+	/*
 	if ($action == 'set_thirdparty' && $permissiontoadd) {
 		$object->setValueFrom('fk_soc', GETPOSTINT('fk_soc'), '', null, 'date', '', $user, $triggermodname);
 	}
 	if ($action == 'classin' && $permissiontoadd) {
 		$object->setProject(GETPOSTINT('projectid'));
 	}
+	*/
 
 	// Actions to send emails
-	$triggersendname = 'FRAISPRO_MYOBJECT_SENTBYMAIL';
-	$autocopy = 'MAIN_MAIL_AUTOCOPY_FRAISPRO_TO';
-	$trackid = 'Fraispro'.$object->id;
+	$triggersendname = 'MYMODULE_MYOBJECT_SENTBYMAIL';
+	$autocopy = 'MAIN_MAIL_AUTOCOPY_MYOBJECT_TO';
+	$trackid = 'fraisproreceipt'.$object->id;
 	include DOL_DOCUMENT_ROOT.'/core/actions_sendmails.inc.php';
 }
-
 
 
 
@@ -239,12 +268,11 @@ if (empty($reshook)) {
 
 $form = new Form($db);
 $formfile = new FormFile($db);
-$formproject = new FormProjets($db);
 
-$title = $langs->trans("Fraispro")." - ".$langs->trans('Card');
+$title = $langs->trans("FraisproReceipt")." - ".$langs->trans('Card');
 //$title = $object->ref." - ".$langs->trans('Card');
 if ($action == 'create') {
-	$title = $langs->trans("NewObject", $langs->transnoentitiesnoconv("Fraispro"));
+	$title = $langs->trans("NewObject", $langs->transnoentitiesnoconv("FraisproReceipt"));
 }
 $help_url = '';
 
@@ -274,7 +302,7 @@ if ($action == 'create') {
 
 	print load_fiche_titre($title, '', $object->picto);
 
-	print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
+	print '<form method="POST" action="'.dolBuildUrl($_SERVER["PHP_SELF"]).'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="add">';
 	if ($backtopage) {
@@ -311,9 +339,9 @@ if ($action == 'create') {
 
 // Part to edit record
 if (($id || $ref) && $action == 'edit') {
-	print load_fiche_titre($langs->trans("Fraispro"), '', $object->picto);
+	print load_fiche_titre($langs->trans("FraisproReceipt"), '', $object->picto);
 
-	print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
+	print '<form method="POST" action="'.dolBuildUrl($_SERVER["PHP_SELF"]).'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="update">';
 	print '<input type="hidden" name="id" value="'.$object->id.'">';
@@ -345,15 +373,15 @@ if (($id || $ref) && $action == 'edit') {
 
 // Part to show record
 if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'create'))) {
-	$head = fraisproPrepareHead($object);
+	$head = fraisproreceiptPrepareHead($object);
 
-	print dol_get_fiche_head($head, 'card', $langs->trans("Fraispro"), -1, $object->picto, 0, '', '', 0, '', 1);
+	print dol_get_fiche_head($head, 'card', $langs->trans("FraisproReceipt"), -1, $object->picto, 0, '', '', 0, '', 1);
 
 	$formconfirm = '';
 
 	// Confirmation to delete (using preloaded confirm popup)
 	if ($action == 'delete' || ($conf->use_javascript_ajax && empty($conf->dol_use_jmobile))) {
-		$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id, $langs->trans('DeleteMyObject'), $langs->trans('ConfirmDeleteObject'), 'confirm_delete', '', 0, 'action-delete');
+		$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id, $langs->trans('DeleteFraisproReceipt'), $langs->trans('ConfirmDeleteObject'), 'confirm_delete', '', 0, 'action-delete');
 	}
 	// Confirmation to delete line
 	if ($action == 'deleteline') {
@@ -405,7 +433,7 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 
 	// Object card
 	// ------------------------------------------------------------
-	$linkback = '<a href="'.dol_buildpath('/fraispro/fraispro_list.php', 1).'?restore_lastsearch_values=1'.(!empty($socid) ? '&socid='.$socid : '').'">'.$langs->trans("BackToList").'</a>';
+	$linkback = '<a href="'.dol_buildpath('/fraispro/fraisproreceipt_list.php', 1).'?restore_lastsearch_values=1'.(!empty($socid) ? '&socid='.$socid : '').'">'.$langs->trans("BackToList").'</a>';
 
 	$morehtmlref = '<div class="refidno">';
 	/*
@@ -424,7 +452,7 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 			if ($permissiontoadd) {
 				$morehtmlref .= img_picto($langs->trans("Project"), 'project', 'class="pictofixedwidth"');
 				if ($action != 'classify') {
-					$morehtmlref .= '<a class="editfielda" href="'.$_SERVER['PHP_SELF'].'?action=classify&token='.newToken().'&id='.$object->id.'">'.img_edit($langs->transnoentitiesnoconv('SetProject')).'</a> ';
+					$morehtmlref .= '<a class="editfielda" href="'.dolBuildUrl($_SERVER['PHP_SELF'], ['action' => 'classify', 'id' => $object->id], true).'">'.img_edit($langs->transnoentitiesnoconv('SetProject')).'</a> ';
 				}
 				$morehtmlref .= $form->form_project($_SERVER['PHP_SELF'].'?id='.$object->id, $object->socid, $object->fk_project, ($action == 'classify' ? 'projectid' : 'none'), 0, 0, 0, 1, '', 'maxwidth300');
 			} else {
@@ -476,49 +504,117 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 		// Show object lines
 		$result = $object->getLinesArray();
 
-		print '	<form name="addproduct" id="addproduct" action="'.$_SERVER["PHP_SELF"].'?id='.$object->id.(($action != 'editline') ? '' : '#line_'.GETPOSTINT('lineid')).'" method="POST">
-		<input type="hidden" name="token" value="' . newToken().'">
-		<input type="hidden" name="action" value="' . (($action != 'editline') ? 'addline' : 'updateline').'">
-		<input type="hidden" name="mode" value="">
-		<input type="hidden" name="page_y" value="">
-		<input type="hidden" name="id" value="' . $object->id.'">
-		';
-
-		if (!empty($conf->use_javascript_ajax) && $object->status == 0) {
-			include DOL_DOCUMENT_ROOT.'/core/tpl/ajaxrow.tpl.php';
-		}
-
-		print '<div class="div-table-responsive-no-min">';
-		if (!empty($object->lines) || ($object->status == $object::STATUS_DRAFT && $permissiontoadd && $action != 'selectlines' && $action != 'editline')) {
-			print '<table id="tablelines" class="noborder noshadow" width="100%">';
-		}
-
 		if (!empty($object->lines)) {
-			$object->printObjectLines($action, $mysoc, null, GETPOSTINT('lineid'), 1);
-		}
-
-		// Form to add new line
-		if ($object->status == 0 && $permissiontoadd && $action != 'selectlines') {
-			if ($action != 'editline') {
-				// Add products/services form
-
-				$parameters = array();
-				$reshook = $hookmanager->executeHooks('formAddObjectLine', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
-				if ($reshook < 0) {
-					setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
+			print '<table id="tablelines" class="noborder noshadow" width="100%">';
+			print '<tr class="liste_titre">';
+			print '<td>'.$langs->trans("Date").'</td>';
+			print '<td>'.$langs->trans("Type").'</td>';
+			print '<td>'.$langs->trans("Description").'</td>';
+			print '<td class="right">'.$langs->trans("VATRate").'</td>';
+			print '<td class="right">'.$langs->trans("AmountHT").'</td>';
+			print '<td class="right">'.$langs->trans("AmountTTC").'</td>';
+			print '<td class="right">'.$langs->trans("Qty").'</td>';
+			print '<td class="center"></td>';
+			print '</tr>';
+			
+			foreach ($object->lines as $line) {
+				print '<tr class="oddeven">';
+				print '<td>'.dol_print_date($line->date, 'day').'</td>';
+				
+				// Fetch fee type label
+				require_once DOL_DOCUMENT_ROOT.'/core/class/html.formexpensereport.class.php';
+				$formexpensereport = new FormExpenseReport($db);
+				$sql = "SELECT label FROM ".MAIN_DB_PREFIX."c_type_fees WHERE id = ".$line->fk_c_type_fees;
+				$resql = $db->query($sql);
+				$type_label = '';
+				if ($resql && $db->num_rows($resql) > 0) {
+					$objtype = $db->fetch_object($resql);
+					$type_label = $objtype->label;
 				}
-				if (empty($reshook)) {
-					$object->formAddObjectLine(1, $mysoc, $soc);
+				print '<td>'.(($type_label != '') ? $langs->trans($type_label) : $type_label).'</td>';
+				print '<td>'.$line->comments.'</td>';
+				print '<td class="right">'.vatrate($line->tva_tx, 1).'</td>';
+				print '<td class="right">'.price($line->total_ht).'</td>';
+				print '<td class="right">'.price($line->total_ttc).'</td>';
+				print '<td class="right">'.$line->qty.'</td>';
+				
+				// Delete button
+				print '<td class="center">';
+				if ($permissiontoadd && $object->status == $object::STATUS_DRAFT) {
+					print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=confirm_deleteline&confirm=yes&token='.newToken().'&lineid='.$line->id.'">'.img_delete().'</a>';
 				}
+				print '</td>';
+				
+				print '</tr>';
 			}
+			print '</table><br>';
 		}
 
-		if (!empty($object->lines) || ($object->status == $object::STATUS_DRAFT && $permissiontoadd && $action != 'selectlines' && $action != 'editline')) {
+		if ($object->status == 0 && $permissiontoadd && $action != 'selectlines' && $action != 'editline') {
+			require_once DOL_DOCUMENT_ROOT.'/core/class/html.formexpensereport.class.php';
+			$formexpensereport = new FormExpenseReport($db);
+			
+			print '<form name="addline" id="addline" action="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'" method="POST">';
+			print '<input type="hidden" name="token" value="'.newToken().'">';
+			print '<input type="hidden" name="action" value="addline">';
+			
+			print '<div class="div-table-responsive-no-min">';
+			print '<table class="noborder noshadow" width="100%">';
+			print '<tr class="liste_titre">';
+			print '<td>'.$langs->trans("Date").'</td>';
+			print '<td>'.$langs->trans("Type").'</td>';
+			print '<td>'.$langs->trans("Description").'</td>';
+			print '<td class="right">'.$langs->trans("VATRate").'</td>';
+			print '<td class="right">'.$langs->trans("AmountHT").'</td>';
+			print '<td class="right">'.$langs->trans("AmountTTC").'</td>';
+			print '<td class="right">'.$langs->trans("Qty").'</td>';
+			print '<td class="center"></td>';
+			print '</tr>';
+			
+			print '<tr class="oddeven">';
+			print '<td>';
+			print $form->selectDate('', 'date', '', '', 1, "addline");
+			print '</td>';
+			print '<td>';
+			print $formexpensereport->selectTypeExpenseReport('', 'fk_c_type_fees', 1);
+			print '</td>';
+			print '<td><input type="text" class="flat minwidth200" name="comments" value=""></td>';
+			print '<td class="right">';
+			print $form->load_tva('tva_tx', '', $mysoc, null, 0, 0, '', false, 1);
+			print '</td>';
+			print '<td class="right"><input type="text" class="flat width75 right" id="pu_ht" name="pu_ht" value=""></td>';
+			print '<td class="right"><input type="text" class="flat width75 right" id="pu_ttc" name="pu_ttc" value=""></td>';
+			print '<td class="right"><input type="text" class="flat width50 right" id="qty" name="qty" value="1"></td>';
+			print '<td class="center"><input type="submit" class="button button-add" value="'.$langs->trans("Add").'"></td>';
+			print '</tr>';
 			print '</table>';
+			print '</div>';
+			print '</form>';
+			
+			print '<script type="text/javascript">
+				jQuery(document).ready(function() {
+					jQuery("#pu_ht").on("keyup", function() {
+						var ht = parseFloat(jQuery(this).val().replace(",", "."));
+						var tva_tx = parseFloat(jQuery("#tva_tx").val());
+						if (!isNaN(ht) && !isNaN(tva_tx)) {
+							var ttc = ht * (1 + (tva_tx / 100));
+							jQuery("#pu_ttc").val(ttc.toFixed(2));
+						}
+					});
+					jQuery("#pu_ttc").on("keyup", function() {
+						var ttc = parseFloat(jQuery(this).val().replace(",", "."));
+						var tva_tx = parseFloat(jQuery("#tva_tx").val());
+						if (!isNaN(ttc) && !isNaN(tva_tx)) {
+							var ht = ttc / (1 + (tva_tx / 100));
+							jQuery("#pu_ht").val(ht.toFixed(2));
+						}
+					});
+					jQuery("#tva_tx").on("change", function() {
+						jQuery("#pu_ttc").trigger("keyup");
+					});
+				});
+			</script>';
 		}
-		print '</div>';
-
-		print "</form>\n";
 	}
 
 
@@ -535,7 +631,7 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 		if (empty($reshook)) {
 			// Send
 			if (empty($user->socid)) {
-				print dolGetButtonAction('', $langs->trans('SendMail'), 'default', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=presend&token='.newToken().'&mode=init#formmailbeforetitle');
+				print dolGetButtonAction('', $langs->trans('SendMail'), 'email', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=presend&token='.newToken().'&mode=init#formmailbeforetitle');
 			}
 
 			// Back to draft
@@ -612,11 +708,11 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 			$urlsource = $_SERVER["PHP_SELF"]."?id=".$object->id;
 			$genallowed = $permissiontoread; // If you can read, you can build the PDF to read content
 			$delallowed = $permissiontoadd; // If you can create/edit, you can remove a file on card
-			print $formfile->showdocuments('fraispro:Fraispro', $object->element.'/'.$objref, $filedir, $urlsource, $genallowed, $delallowed, $object->model_pdf, 1, 0, 0, 28, 0, '', '', '', $langs->defaultlang);
+			print $formfile->showdocuments('fraispro:FraisproReceipt', $object->element.'/'.$objref, $filedir, $urlsource, $genallowed, $delallowed, $object->model_pdf, 1, 0, 0, 28, 0, '', '', '', $langs->defaultlang);
 		}
 
 		// Show links to link elements
-		$tmparray = $form->showLinkToObjectBlock($object, array(), array('Fraispro'), 1);
+		$tmparray = $form->showLinkToObjectBlock($object, array(), array('fraisproreceipt'), 1);
 		if (is_array($tmparray)) {
 			$linktoelem = $tmparray['linktoelem'];
 			$htmltoenteralink = $tmparray['htmltoenteralink'];
@@ -631,7 +727,7 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 
 		$MAXEVENT = 10;
 
-		$morehtmlcenter = dolGetButtonTitle($langs->trans('SeeAll'), '', 'fa fa-bars imgforviewmode', dol_buildpath('/fraispro/fraispro_agenda.php', 1).'?id='.$object->id);
+		$morehtmlcenter = dolGetButtonTitle($langs->trans('SeeAll'), '', 'fa fa-bars imgforviewmode', dol_buildpath('/fraispro/fraisproreceipt_agenda.php', 1).'?id='.$object->id);
 
 		$includeeventlist = 0;
 
@@ -651,10 +747,10 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 	}
 
 	// Presend form
-	$modelmail = 'Fraispro';
+	$modelmail = 'fraisproreceipt';
 	$defaulttopic = 'InformationMessage';
 	$diroutput = $conf->fraispro->dir_output;
-	$trackid = 'Fraispro'.$object->id;
+	$trackid = 'fraisproreceipt'.$object->id;
 
 	include DOL_DOCUMENT_ROOT.'/core/tpl/card_presend.tpl.php';
 }

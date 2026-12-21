@@ -2,11 +2,28 @@
 ModuleFraisproName = Fraispro
 ModuleFraisproDesc = Gestion et refacturation avancée des notes de frais. Permet de lier chaque ligne de frais à une facture client, d'appliquer des marges personnalisées et de suivre les marges en temps réel.
 
+# Admin page
+FraisproSetup = Configuration de Fraispro
+FraisproSetupPage = Page de configuration de Fraispro
+
+# Permissions
+FraisproRightReceiptRead = Lire ses reçus et ceux de ses subordonnés
+FraisproRightReceiptWrite = Créer/modifier ses reçus et ceux de ses subordonnés
+FraisproRightReceiptDelete = Supprimer ses reçus et ceux de ses subordonnés
+FraisproRightReceiptReadAll = Étendre ces droits aux reçus de tous les utilisateurs
+
+# Index page
+FraisproArea = Accueil Fraispro
+FraisproOpenApp = Ouvrir l'application
+FraisproPendingReceipts = Reçus à traiter
+FraisproNoPendingReceipt = Aucun reçu en attente
+FraisproLatestExpenseReports = Dernières notes de frais modifiées
+
 # Menus
 NoteDeFrais = Notes de frais
 NewNoteDeFrais = Nouveau
 ListNoteDeFrais = Liste
-LignesNoteDeFrais = Lignes de note de frais
+LignesNoteDeFrais = Refacturez vos NDF
 ListLignesNoteDeFrais = Liste
 
 # List columns
@@ -50,4 +67,32 @@ FraisproDescOptionDescription = Description uniquement
 FraisproDescOptionRefAndId = Référence et ID de la ligne
 FraisproConfigureDefaultProductToBill = Il faut configurer le %sproduit/service par défaut%s pour la facturation
 
+FraisproErrorExpenseReportMustBeEnabledByAdmin = Le module de note de frais doit être activé par un administrateur
 
+FraisproReceipt = Reçu / Facture
+FraisproReceipts = Reçus / Factures
+
+FraisproAnnualGenerator = Génération annuelle
+FraisproGenerateYearlyBtn = Générer les 12 notes de frais pour l'année en cours
+FraisproGenerateYearlySuccess = %s notes de frais ont été créées avec succès en brouillon.
+
+FraisproEmployeeList = Liste des salariés
+FraisproLastNDFDate = Date de fin de la dernière note de frais
+FraisproNDFToGenerate = Nombre de notes de frais à générer jusqu'à la fin de l'année
+FraisproGenerateAction = Générer
+FraisproMissingNDFGenerated = %s notes de frais ont été créées avec succès pour cet utilisateur.
+FraisproNoNDFToGenerate = Toutes les notes de frais sont déjà générées pour cette année.
+
+# Envoi d'un reçu dans une note de frais
+FraisproReceiptSent = Reçu %s ajouté à la note de frais %s
+FraisproReceiptNotSent = Le reçu %s est enregistré mais n'a pas été envoyé :
+FraisproReportOfPeriod = %s, du %s au %s
+FraisproReportOfReceiptMonth = Note du mois du reçu (créée si besoin)
+FraisproComingSoon = à venir
+FraisproNoRightToSend = Vous n'avez pas le droit de remplir la note de frais de cette personne : le reçu peut seulement être enregistré en brouillon.
+FraisproErrorReceiptAlreadySent = Le reçu %s est déjà dans une note de frais.
+FraisproErrorReportNotOpen = La note de frais choisie n'accepte plus de ligne.
+FraisproErrorPeriodTaken = La note de frais %s occupe déjà ce mois et n'accepte pas ce reçu : choisissez une autre note dans la liste, ou faites rouvrir celle-ci.
+FraisproErrorFileNotAttached = Le fichier %s n'a pas pu être joint à la note de frais.
+FraisproErrorTotalsWithoutRate = Les totaux ne correspondent à aucun taux de TVA : vérifiez-les, ou ajoutez une ligne par taux.
+FraisproErrorLinesDoNotMatchTotals = Les lignes ne correspondent pas aux totaux du reçu. Écart : %s TTC, dont %s de TVA.
