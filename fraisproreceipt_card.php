@@ -198,9 +198,9 @@ if (empty($reshook)) {
 	if ($action == 'addline' && $permissiontoadd) {
 		$error = 0;
 		$fk_c_type_fees = GETPOSTINT('fk_c_type_fees');
-		$date = GETPOST('date', 'alpha');
+		$date = dol_mktime(12, 0, 0, GETPOSTINT('datemonth'), GETPOSTINT('dateday'), GETPOSTINT('dateyear'));
 		$comments = GETPOST('comments', 'restricthtml');
-		$vatrate = GETPOST('tva_tx', 'alpha');
+		$vatrate = price2num(preg_replace('/\s*\(.*\)/', '', GETPOST('tva_tx', 'alpha'))); // A rate may come with its code: 10 (CODE)
 		$pu_ttc = GETPOST('pu_ttc', 'alpha');
 		$qty = GETPOST('qty', 'alpha');
 		if (empty($qty)) $qty = 1;
