@@ -10,32 +10,22 @@ ModuleFraisproDesc = Expense report management and advanced billing. Allows link
 # Admin page
 #
 FraisproSetup = Fraispro setup
-Settings = Settings
 FraisproSetupPage = Fraispro setup page
-NewSection = New section
-FRAISPRO_MYPARAM1 = My param 1
-FRAISPRO_MYPARAM1Tooltip = My param 1 tooltip
-FRAISPRO_MYPARAM2 = My param 2
-FRAISPRO_MYPARAM2Tooltip = My param 2 tooltip
 
 #
-# About page
-#
-About = About
-FraisproAbout = About Fraispro
-FraisproAboutPage = Fraispro about page
+# Permissions
+FraisproRightReceiptRead = Read own receipts and those of subordinates
+FraisproRightReceiptWrite = Create/modify own receipts and those of subordinates
+FraisproRightReceiptDelete = Delete own receipts and those of subordinates
+FraisproRightReceiptReadAll = Extend these permissions to the receipts of all users
 
-#
-# Sample page
+# Index page
 #
 FraisproArea = Home Fraispro
-MyPageName = My page name
-
-#
-# Sample widget
-#
-MyWidget = My widget
-MyWidgetDescription = My widget description
+FraisproOpenApp = Open the application
+FraisproPendingReceipts = Receipts to process
+FraisproNoPendingReceipt = No receipt is waiting
+FraisproLatestExpenseReports = Latest modified expense reports
 
 # Menus
 NoteDeFrais = Expense reports
@@ -73,3 +63,22 @@ FraisproDescOptionDescription = Description only
 FraisproDescOptionRefAndId = Line reference and ID
 FraisproConfigureDefaultProductToBill = You must configure the %sdefault product/service%s for invoicing
 
+
+FraisproReceipt = Receipt / Invoice
+FraisproReceipts = Receipts / Invoices
+
+FraisproErrorExpenseReportMustBeEnabledByAdmin = The expense report module must be enabled by an administrator
+
+# Sending a receipt to an expense report
+FraisproReceiptSent = Receipt %s added to the expense report %s
+FraisproReceiptNotSent = The receipt %s is saved but was not sent:
+FraisproReportOfPeriod = %s, from %s to %s
+FraisproReportOfReceiptMonth = Report of the month of the receipt (created if needed)
+FraisproComingSoon = coming soon
+FraisproNoRightToSend = You are not allowed to fill the expense report of this person: the receipt can only be saved as a draft.
+FraisproErrorReceiptAlreadySent = The receipt %s already is in an expense report.
+FraisproErrorReportNotOpen = The chosen expense report does not take lines any more.
+FraisproErrorPeriodTaken = The expense report %s already covers this month and does not take this receipt: choose another one in the list, or have this one reopened.
+FraisproErrorFileNotAttached = The file %s could not be attached to the expense report.
+FraisproErrorTotalsWithoutRate = The totals match no VAT rate: check them, or add one line per rate.
+FraisproErrorLinesDoNotMatchTotals = The lines do not match the totals of the receipt. Difference: %s including tax, of which %s of VAT.

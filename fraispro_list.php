@@ -53,9 +53,17 @@ if (!$res) {
 	die("Include of main fails");
 }
 
+/**
+ * @var Conf $conf
+ * @var DoliDB $db
+ * @var Translate $langs
+ * @var User $user
+ */
+
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
+dol_include_once('/fraispro/lib/fraispro.lib.php');
 
 // Load translation files
 $langs->loadLangs(array("fraispro@fraispro", "trips", "other"));
@@ -103,6 +111,9 @@ if (GETPOST('button_removefilter', 'alpha') || GETPOST('button_removefilter_x', 
 if (!isModEnabled("fraispro")) {
 	accessforbidden('Module Fraispro not enabled');
 }
+if (!$user->hasRight('expensereport', 'lire')) {
+	accessforbidden();
+}
 
 $title = $langs->trans("NoteDeFrais");
 
@@ -115,6 +126,7 @@ $sql .= " u.lastname, u.firstname, u.login, u.photo";
 $sql .= " FROM ".$db->prefix()."expensereport as er";
 $sql .= " LEFT JOIN ".$db->prefix()."user as u ON u.rowid = er.fk_user_author";
 $sql .= " WHERE er.entity IN (".getEntity('expensereport').")";
+$sql .= fraisproGetAuthorSqlFilter($user, 'er.fk_user_author', 'expensereport');
 
 if ($search_ref) {
 	$sql .= natural_search('er.ref', $search_ref);
@@ -138,6 +150,7 @@ if (!getDolGlobalInt('MAIN_DISABLE_FULL_SCANLIST')) {
 	$sqlforcount = "SELECT COUNT(er.rowid) as nbtotalofrecords FROM ".$db->prefix()."expensereport as er";
 	$sqlforcount .= " LEFT JOIN ".$db->prefix()."user as u ON u.rowid = er.fk_user_author";
 	$sqlforcount .= " WHERE er.entity IN (".getEntity('expensereport').")";
+	$sqlforcount .= fraisproGetAuthorSqlFilter($user, 'er.fk_user_author', 'expensereport');
 
 	if ($search_ref) {
 		$sqlforcount .= natural_search('er.ref', $search_ref);
@@ -158,7 +171,7 @@ if (!getDolGlobalInt('MAIN_DISABLE_FULL_SCANLIST')) {
 	$resql = $db->query($sqlforcount);
 	if ($resql) {
 		$objforcount = $db->fetch_object($resql);
-		$nbtotalofrecords = $objforcount->nbtotalofrecords;
+		$nbtotalofrecords = $objforcount ? $objforcount->nbtotalofrecords : 0;
 	} else {
 		dol_print_error($db);
 	}
