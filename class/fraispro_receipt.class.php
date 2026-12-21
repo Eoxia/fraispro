@@ -154,7 +154,7 @@ class FraisproReceipt extends CommonObject
 	public $fk_facture_fourn;
 	
 	/**
-	 * @var int date_receipt
+	 * @var int|string date_receipt
 	 */
 	public $date_receipt;
 	

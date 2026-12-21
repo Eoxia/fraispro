@@ -42,6 +42,8 @@ print '<input type="hidden" name="id" value="' . $receipt->rowid . '">';
 $langs->load('trips');
 require_once DOL_DOCUMENT_ROOT . '/core/class/html.form.class.php';
 $form = new Form($db);
+// A date field of the browser takes YYYY-MM-DD: left as a timestamp it shows empty, and the next save clears the date
+$receipt->date_receipt = dol_print_date($receipt->date_receipt, '%Y-%m-%d');
 
 // Form Header
 print '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">';

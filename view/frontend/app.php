@@ -218,6 +218,8 @@ if (file_exists($fraispro_header)) {
 }
 
 print '<div class="pwa-container" style="padding: 10px; max-width: 1000px; margin: 0 auto;">';
+// The media block of Saturne reads its token in the page, that has no other one when no receipt is waiting
+print '<input type="hidden" name="token" value="' . newToken() . '">';
 
 // --- TOP SECTION: QUICK UPLOAD ---
 dol_include_once('/saturne/lib/medias.lib.php');
@@ -260,7 +262,7 @@ $(document).ready(function() {
     // Check periodically if the editor modal is open or closed
     var editorClosedTime = 0;
     setInterval(function() {
-        var isEditorOpen = $(".wpeo-modal, .saturne-editor-modal, [class*=\'media-editor\']").filter(":visible").length > 0;
+        var isEditorOpen = $("#saturne-photo-editor-modal, .wpeo-modal.modal-active").filter(":visible").length > 0;
         
         if (isEditorOpen) {
             window.editorWasOpen = true;
@@ -370,7 +372,7 @@ if ($resql) {
             print '    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">';
             $displayRef = empty($obj->ref) ? '(PROV' . $obj->rowid . ')' : $obj->ref;
             print '      <div style="color: #1e293b; font-size: 15px; flex: 1; min-width: 0; word-break: break-word;"><strong>' . $displayRef . '</strong><span style="font-weight: normal;">' . $fileTitleInfo . '</span></div>';
-            print '      <span style="color: #64748b; font-size: 12px; white-space: nowrap; flex-shrink: 0; padding-top: 2px;">' . dol_print_date($db->jdate($obj->date_creation, true), 'dayhour', 'tzuser') . '</span>';
+            print '      <span style="color: #64748b; font-size: 12px; white-space: nowrap; flex-shrink: 0; padding-top: 2px;">' . dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuser') . '</span>';
             print '    </div>';
             
             // Without the right to change a receipt, the feed only shows it
