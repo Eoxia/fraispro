@@ -223,6 +223,8 @@ if ($action == 'edit' && !empty($id)) {
 }
 
 print '<div class="pwa-container" style="padding: 10px; max-width: 1000px; margin: 0 auto;">';
+// The media block of Saturne reads its token in the page, that has no other one
+print '<input type="hidden" name="token" value="' . newToken() . '">';
 
 print '<h2 style="margin-bottom: 20px;"><i class="fa fa-list"></i> Traitement des reçus</h2>';
 
@@ -278,7 +280,7 @@ if ($resql) {
             if (!empty($obj->description)) {
                 print '      <span style="color: #334155; display: block; font-size: 13px; margin: 2px 0;">' . dol_htmlentities($obj->description) . '</span>';
             }
-            print '      <span style="color: #64748b; font-size: 12px;">' . dol_print_date($db->jdate($obj->date_creation), 'dayhour') . '</span>';
+            print '      <span style="color: #64748b; font-size: 12px;">' . dol_print_date($db->jdate($obj->date_creation), 'dayhour', 'tzuser') . '</span>';
             print '    </div>';
             print '  </div>'; // end draft-left
             
