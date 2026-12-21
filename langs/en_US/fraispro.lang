@@ -22,6 +22,10 @@ FraisproRightReceiptReadAll = Extend these permissions to the receipts of all us
 # Index page
 #
 FraisproArea = Home Fraispro
+FraisproOpenApp = Open the application
+FraisproPendingReceipts = Receipts to process
+FraisproNoPendingReceipt = No receipt is waiting
+FraisproLatestExpenseReports = Latest modified expense reports
 
 # Menus
 NoteDeFrais = Expense reports
