@@ -1333,8 +1333,8 @@ class FraisproReceipt extends CommonObject
             $line->subprice = $pu_ttc;
         }
         $line->pu_ht = $line->subprice;
-        $line->total_ht = $line->pu_ht * $qty;
-        $line->total_ttc = $line->pu_ttc * $qty;
+        $line->total_ht = (float) price2num($line->pu_ht * $qty, 'MT');
+        $line->total_ttc = (float) price2num($line->pu_ttc * $qty, 'MT');
         $line->total_tva = $line->total_ttc - $line->total_ht;
 		$line->fk_c_type_fees = $fk_c_type_fees;
 		$line->tva_tx = $vatrate;
