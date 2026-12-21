@@ -35,9 +35,9 @@ include_once DOL_DOCUMENT_ROOT.'/core/modules/DolibarrModules.class.php';
 class modFraispro extends DolibarrModules
 {
 	/**
-	 * @var int[] Minimum version of Saturne, the first one handling the voice messages of its media block
+	 * @var int[] Minimum version of Saturne required by module
 	 */
-	public $need_saturne_version = array(23, 13, 0);
+	public $need_saturne_version = array(23, 18, 0);
 
 	/**
 	 * Constructor. Define names, constants, directories, boxes, permissions
@@ -81,7 +81,7 @@ class modFraispro extends DolibarrModules
 		$this->editor_squarred_logo = 'object_fraispro.png@fraispro';					// Must be image filename into the module/img directory followed with @modulename. Example: 'myimage.png@fraispro'
 
 		// Possible values for version are: 'development', 'experimental', 'dolibarr', 'dolibarr_deprecated', 'experimental_deprecated' or a version string like 'x.y.z'
-		$this->version = '23.0.0';
+		$this->version = '23.1.0';
 		// Url to the file with your last numberversion of this module
 		//$this->url_last_version = 'http://www.example.com/versionmodule.txt';
 
