@@ -61,187 +61,154 @@ if (!$res) {
 	die("Include of main fails");
 }
 
-require_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
+require_once DOL_DOCUMENT_ROOT.'/expensereport/class/expensereport.class.php';
+dol_include_once('/fraispro/class/fraispro_receipt.class.php');
+dol_include_once('/fraispro/lib/fraispro.lib.php');
 
 /**
  * @var Conf $conf
  * @var DoliDB $db
- * @var HookManager $hookmanager
  * @var Translate $langs
  * @var User $user
  */
 
 // Load translation files required by the page
-$langs->loadLangs(array("fraispro@fraispro"));
+$langs->loadLangs(array("fraispro@fraispro", "trips", "bills"));
 
-$action = GETPOST('action', 'aZ09');
-
-$now = dol_now();
 $max = getDolGlobalInt('MAIN_SIZE_SHORTLIST_LIMIT', 5);
 
-// Security check - Protection if external user
-$socid = GETPOSTINT('socid');
-if (!empty($user->socid) && $user->socid > 0) {
-	$action = '';
-	$socid = $user->socid;
-}
-
-// Initialize a technical object to manage hooks. Note that conf->hooks_modules contains array
-//$hookmanager->initHooks(array($object->element.'index'));
-
 // Security check
-if (!isModEnabled('fraispro') || (!$user->hasRight('fraispro', 'receipt', 'read') && !$user->hasRight('expensereport', 'lire'))) {
+$canReadReceipts = $user->hasRight('fraispro', 'receipt', 'read');
+$canReadReports = isModEnabled('expensereport') && $user->hasRight('expensereport', 'lire');
+if (!isModEnabled('fraispro') || (!$canReadReceipts && !$canReadReports)) {
 	accessforbidden();
 }
-
-
-/*
- * Actions
- */
-
-// None
 
 
 /*
  * View
  */
 
-$form = new Form($db);
-$formfile = new FormFile($db);
-
 llxHeader("", $langs->trans("FraisproArea"), '', '', 0, 0, '', '', '', 'mod-fraispro page-index');
 
-print load_fiche_titre($langs->trans("FraisproArea"), '', 'fraispro.png@fraispro');
+$appButton = '';
+if ($canReadReceipts) {
+	$appButton = dolGetButtonTitle($langs->trans('FraisproOpenApp'), '', 'fa fa-mobile', dol_buildpath('/fraispro/view/frontend/app.php', 1));
+}
 
-print '<div class="fichecenter"><div class="fichethirdleft">';
+print load_fiche_titre($langs->trans("FraisproArea"), $appButton, 'fraispro.png@fraispro');
 
+print '<div class="fichecenter"><div class="fichehalfleft">';
 
-/* BEGIN MODULEBUILDER DRAFT Fraispro
-// Draft Fraispro
-if (isModEnabled('fraispro') && $user->hasRight('fraispro', 'read')) {
-	$langs->load("orders");
+// Receipts that are not in an expense report yet
+if ($canReadReceipts) {
+	$sqlWhere = " FROM ".$db->prefix()."fraispro_receipt as r";
+	$sqlWhere .= " LEFT JOIN ".$db->prefix()."user as u ON u.rowid = r.fk_user_creat";
+	$sqlWhere .= " WHERE r.status IN (".FraisproReceipt::STATUS_DRAFT.", ".FraisproReceipt::STATUS_VALIDATED.")";
+	$sqlWhere .= " AND (r.fk_expensereport IS NULL OR r.fk_expensereport = 0)";
+	$sqlWhere .= fraisproGetAuthorSqlFilter($user, 'r.fk_user_creat', 'receipt');
 
-	$sql = "SELECT c.rowid, c.ref, c.ref_client, c.total_ht, c.tva as total_tva, c.total_ttc, s.rowid as socid, s.nom as name, s.client, s.canvas";
-	$sql.= ", s.code_client";
-	$sql.= " FROM ".$db->prefix()."commande as c";
-	$sql.= ", ".$db->prefix()."societe as s";
-	$sql.= " WHERE c.fk_soc = s.rowid";
-	$sql.= " AND c.fk_statut = 0";
-	$sql.= " AND c.entity IN (".getEntity('commande').")";
-	if ($socid)	$sql.= " AND c.fk_soc = ".((int) $socid);
-
-	$resql = $db->query($sql);
-	if ($resql)
-	{
-		$total = 0;
-		$num = $db->num_rows($resql);
-
-		print '<table class="noborder centpercent">';
-		print '<tr class="liste_titre">';
-		print '<th colspan="3">'.$langs->trans("DraftMyObjects").($num?'<span class="badge marginleftonlyshort">'.$num.'</span>':'').'</th></tr>';
-
-		$var = true;
-		if ($num > 0)
-		{
-			$i = 0;
-			while ($i < $num)
-			{
-
-				$obj = $db->fetch_object($resql);
-				print '<tr class="oddeven"><td class="nowrap">';
-
-				$fraisprostatic->id=$obj->rowid;
-				$fraisprostatic->ref=$obj->ref;
-				$fraisprostatic->ref_client=$obj->ref_client;
-				$fraisprostatic->total_ht = $obj->total_ht;
-				$fraisprostatic->total_tva = $obj->total_tva;
-				$fraisprostatic->total_ttc = $obj->total_ttc;
-
-				print $fraisprostatic->getNomUrl(1);
-				print '</td>';
-				print '<td class="nowrap">';
-				print '</td>';
-				print '<td class="right" class="nowrap">'.price($obj->total_ttc).'</td></tr>';
-				$i++;
-				$total += $obj->total_ttc;
-			}
-			if ($total>0)
-			{
-
-				print '<tr class="liste_total"><td>'.$langs->trans("Total").'</td><td colspan="2" class="right">'.price($total)."</td></tr>";
-			}
-		}
-		else
-		{
-
-			print '<tr class="oddeven"><td colspan="3" class="opacitymedium">'.$langs->trans("NoOrder").'</td></tr>';
-		}
-		print "</table><br>";
-
-		$db->free($resql);
-	}
-	else
-	{
+	$resql = $db->query("SELECT COUNT(r.rowid) as nb".$sqlWhere);
+	if (!$resql) {
 		dol_print_error($db);
 	}
-}
-END MODULEBUILDER DRAFT Fraispro */
+	$obj = $resql ? $db->fetch_object($resql) : null;
+	$nbPending = $obj ? (int) $obj->nb : 0;
 
+	print '<div class="div-table-responsive-no-min"><table class="noborder centpercent">';
+	print '<tr class="liste_titre"><th colspan="3">'.$langs->trans("FraisproPendingReceipts");
+	print '<a href="'.dol_buildpath('/fraispro/fraisproreceipt_list.php', 1).'"><span class="badge marginleftonlyshort">'.$nbPending.'</span></a></th>';
+	print '<th class="right">'.$langs->trans("AmountTTC").'</th></tr>';
 
-print '</div><div class="fichetwothirdright">';
-
-
-/* BEGIN MODULEBUILDER LASTMODIFIED Fraispro
-// Last modified Fraispro
-if (isModEnabled('fraispro') && $user->hasRight('fraispro', 'read')) {
-	$sql = "SELECT s.rowid, s.ref, s.label, s.date_creation, s.tms";
-	$sql.= " FROM ".$db->prefix()."fraispro_myobject as s";
-	$sql.= " WHERE s.entity IN (".getEntity($fraisprostatic->element).")";
-	//if ($socid)	$sql.= " AND s.rowid = $socid";
-	$sql .= " ORDER BY s.tms DESC";
-	$sql .= $db->plimit($max, 0);
-
+	$sql = "SELECT r.rowid, r.ref, r.description, r.status, r.date_receipt, r.date_creation, r.total_ttc, u.rowid as userid, u.lastname, u.firstname, u.login, u.photo, u.statut as userstatus";
+	$sql .= $sqlWhere;
+	$sql .= $db->order('r.date_creation,r.rowid', 'DESC,DESC');
+	$sql .= $db->plimit($max);
 	$resql = $db->query($sql);
-	if ($resql)
-	{
-		$num = $db->num_rows($resql);
-		$i = 0;
-
-		print '<table class="noborder centpercent">';
-		print '<tr class="liste_titre">';
-		print '<th colspan="2">';
-		print $langs->trans("BoxTitleLatestModifiedMyObjects", $max);
-		print '</th>';
-		print '<th class="right">'.$langs->trans("DateModificationShort").'</th>';
-		print '</tr>';
-		if ($num)
-		{
-			while ($i < $num)
-			{
-				$objp = $db->fetch_object($resql);
-
-				$fraisprostatic->id=$objp->rowid;
-				$fraisprostatic->ref=$objp->ref;
-				$fraisprostatic->label=$objp->label;
-				$fraisprostatic->status = $objp->status;
-
-				print '<tr class="oddeven">';
-				print '<td class="nowrap">'.$fraisprostatic->getNomUrl(1).'</td>';
-				print '<td class="right nowrap">';
-				print "</td>";
-				print '<td class="right nowrap">'.dol_print_date($db->jdate($objp->tms), 'day')."</td>";
-				print '</tr>';
-				$i++;
-			}
-
-			$db->free($resql);
-		} else {
-			print '<tr class="oddeven"><td colspan="3" class="opacitymedium">'.$langs->trans("None").'</td></tr>';
-		}
-		print "</table><br>";
+	if (!$resql) {
+		dol_print_error($db);
 	}
+	while ($resql && ($obj = $db->fetch_object($resql))) {
+		$receipt = new FraisproReceipt($db);
+		$receipt->id = (int) $obj->rowid;
+		$receipt->ref = (string) $obj->ref;
+		$receipt->status = (int) $obj->status;
+
+		$author = new User($db);
+		$author->id = (int) $obj->userid;
+		$author->lastname = (string) $obj->lastname;
+		$author->firstname = (string) $obj->firstname;
+		$author->login = (string) $obj->login;
+		$author->photo = (string) $obj->photo;
+		$author->status = (int) $obj->userstatus;
+
+		print '<tr class="oddeven">';
+		print '<td class="nowraponall">'.$receipt->getNomUrl(1);
+		if ($obj->description) {
+			print '<br><span class="opacitymedium small">'.dol_escape_htmltag(dol_trunc((string) $obj->description, 40)).'</span>';
+		}
+		print '</td>';
+		print '<td class="tdoverflowmax150">'.($author->id > 0 ? $author->getNomUrl(-1) : '').'</td>';
+		print '<td class="center nowraponall">'.dol_print_date($db->jdate($obj->date_receipt ? $obj->date_receipt : $obj->date_creation), 'day').'</td>';
+		print '<td class="right nowraponall">'.($obj->total_ttc > 0 ? price($obj->total_ttc) : '').'</td>';
+		print '</tr>';
+	}
+	if ($nbPending == 0) {
+		print '<tr class="oddeven"><td colspan="4"><span class="opacitymedium">'.$langs->trans("FraisproNoPendingReceipt").'</span></td></tr>';
+	}
+	print '</table></div><br>';
 }
-*/
+
+print '</div><div class="fichehalfright">';
+
+// Latest modified expense reports
+if ($canReadReports) {
+	print '<div class="div-table-responsive-no-min"><table class="noborder centpercent">';
+	print '<tr class="liste_titre"><th colspan="3">'.$langs->trans("FraisproLatestExpenseReports");
+	print '<a href="'.dol_buildpath('/fraispro/fraispro_list.php', 1).'"><span class="badge marginleftonlyshort">...</span></a></th>';
+	print '<th class="right">'.$langs->trans("AmountTTC").'</th><th></th></tr>';
+
+	$sql = "SELECT er.rowid, er.ref, er.date_debut, er.total_ttc, er.fk_statut as status, u.rowid as userid, u.lastname, u.firstname, u.login, u.photo, u.statut as userstatus";
+	$sql .= " FROM ".$db->prefix()."expensereport as er";
+	$sql .= " LEFT JOIN ".$db->prefix()."user as u ON u.rowid = er.fk_user_author";
+	$sql .= " WHERE er.entity IN (".getEntity('expensereport').")";
+	$sql .= fraisproGetAuthorSqlFilter($user, 'er.fk_user_author', 'expensereport');
+	$sql .= $db->order('er.tms,er.rowid', 'DESC,DESC');
+	$sql .= $db->plimit($max);
+	$resql = $db->query($sql);
+	if (!$resql) {
+		dol_print_error($db);
+	}
+	$nbReports = 0;
+	while ($resql && ($obj = $db->fetch_object($resql))) {
+		$nbReports++;
+		$report = new ExpenseReport($db);
+		$report->id = (int) $obj->rowid;
+		$report->ref = (string) $obj->ref;
+		$report->status = (int) $obj->status;
+		$report->fk_statut = (int) $obj->status;
+
+		$author = new User($db);
+		$author->id = (int) $obj->userid;
+		$author->lastname = (string) $obj->lastname;
+		$author->firstname = (string) $obj->firstname;
+		$author->login = (string) $obj->login;
+		$author->photo = (string) $obj->photo;
+		$author->status = (int) $obj->userstatus;
+
+		print '<tr class="oddeven">';
+		print '<td class="nowraponall">'.$report->getNomUrl(1).'</td>';
+		print '<td class="tdoverflowmax100">'.($author->id > 0 ? $author->getNomUrl(-1) : '').'</td>';
+		print '<td class="center nowraponall">'.dol_print_date($db->jdate($obj->date_debut), '%b %Y').'</td>';
+		print '<td class="right nowraponall">'.price($obj->total_ttc).'</td>';
+		print '<td class="right">'.$report->getLibStatut(3).'</td>';
+		print '</tr>';
+	}
+	if ($nbReports == 0) {
+		print '<tr class="oddeven"><td colspan="5"><span class="opacitymedium">'.$langs->trans("None").'</span></td></tr>';
+	}
+	print '</table></div><br>';
+}
 
 print '</div></div>';
 
